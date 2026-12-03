@@ -676,23 +676,6 @@ class MazeCanvas(QWidget):
                     painter.fillRect(QRectF(-chip_w * 0.5, -chip_h * 0.5, chip_w * 0.45, chip_h * 0.45), hi)
                 painter.restore()
 
-        # 生成进行中时为当前边两侧保留柔和边框，便于停步观察当前位置
-        if snap.phase == "生成中":
-            pad = max(1.0, cell_px * 0.1)
-            frame_color = QColor(cursor_base)
-            frame_color.setAlpha(int(200 if anim_t < 1.0 else 115))
-            painter.setPen(QPen(frame_color, max(1.2, cell_px * 0.08), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            painter.setBrush(Qt.NoBrush)
-            for r, c in (a, b):
-                painter.drawRect(
-                    QRectF(
-                        ox + c * cell_px + pad,
-                        oy + r * cell_px + pad,
-                        max(2.0, cell_px - 2 * pad),
-                        max(2.0, cell_px - 2 * pad),
-                    )
-                )
-
     def _paint_weights_base(
         self,
         painter: QPainter,
