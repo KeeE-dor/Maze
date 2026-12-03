@@ -51,24 +51,17 @@ SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = [
     ("astar", "A*", astar.solve),
 ]
 
-# Qt 同屏对比模式专用：左右两侧均可自由挑选 BFS / DFS / Dijkstra / A* 任意版本进行同屏对比
+# Qt 同屏对比模式专用：左右两侧使用完全一致的算法列表，默认左 BFS 队列版、右 DFS 递归版
 BFS_SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = [
     ("bfs_queue", "BFS 队列版", bfs.solve_queue),
     ("bfs_recursive", "BFS 按层递归版", bfs.solve_recursive),
-    ("astar", "A*（曼哈顿启发）", astar.solve),
-    ("dijkstra", "Dijkstra（最小堆）", dijkstra.solve),
     ("dfs_recursive", "DFS 递归版（含回溯动画）", dfs.solve_recursive),
     ("dfs_iterative", "DFS 非递归版", dfs.solve_iterative),
+    ("dijkstra", "Dijkstra（最小堆）", dijkstra.solve),
+    ("astar", "A*（曼哈顿启发）", astar.solve),
 ]
 
-DFS_SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = [
-    ("dfs_recursive", "DFS 递归版（含回溯动画）", dfs.solve_recursive),
-    ("dfs_iterative", "DFS 非递归版", dfs.solve_iterative),
-    ("astar", "A*（曼哈顿启发）", astar.solve),
-    ("dijkstra", "Dijkstra（最小堆）", dijkstra.solve),
-    ("bfs_queue", "BFS 队列版", bfs.solve_queue),
-    ("bfs_recursive", "BFS 按层递归版", bfs.solve_recursive),
-]
+DFS_SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = list(BFS_SOLVERS)
 
 
 def carve_demo_maze() -> Maze:

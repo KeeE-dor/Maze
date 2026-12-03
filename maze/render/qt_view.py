@@ -1062,6 +1062,10 @@ class MazeMainWindow(QMainWindow):
         self.dfs_combo.setFocusPolicy(Qt.NoFocus)
         for key, label, _ in self._dfs_solvers:
             self.dfs_combo.addItem(label, userData=key)
+        # 右侧默认选中递归版 DFS（与左侧默认 BFS 形成经典对比），同时保持两侧下拉排序一致
+        default_dfs_idx = self.dfs_combo.findData("dfs_recursive")
+        if default_dfs_idx >= 0:
+            self.dfs_combo.setCurrentIndex(default_dfs_idx)
         self.dfs_combo.currentIndexChanged.connect(self._on_solver_variant_changed)
         ctrl_row1.addWidget(self.dfs_combo)
 

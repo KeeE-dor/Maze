@@ -186,8 +186,9 @@ def test_step_timeline_and_canvas_backtrack_animation():
     maze.remove_wall_between((1, 0), (1, 1))
     maze.remove_wall_between((1, 1), (1, 2))
 
-    # 使用默认第一项（递归版 DFS）
-    _, _, dfs_rec_fn = DFS_SOLVERS[0]
+    # 左右两侧算法列表排序完全一致，且默认仍为左 BFS 队列版、右 DFS 递归版
+    assert [k for k, _, _ in BFS_SOLVERS] == [k for k, _, _ in DFS_SOLVERS]
+    dfs_rec_fn = next(fn for k, _, fn in DFS_SOLVERS if k == "dfs_recursive")
     res = dfs_rec_fn(maze)
     tl = qt_view.StepTimeline(res)
     assert tl.use_trace
