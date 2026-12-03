@@ -87,6 +87,40 @@ def _lerp_color(c1: QColor, c2: QColor, w: float) -> QColor:
     )
 
 
+def _ease_out_back(t: float, overshoot: float = 1.70158) -> float:
+    """Q 弹过冲缓动函数：先略微超出目标值再弹性回稳，常用于果冻弹出感。"""
+    if t <= 0.0:
+        return 0.0
+    if t >= 1.0:
+        return 1.0
+    p = t - 1.0
+    return 1.0 + (overshoot + 1.0) * (p ** 3) + overshoot * (p ** 2)
+
+
+def _mc_bounce_physics(t: float) -> tuple[float, float, float]:
+    """计算 Minecraft 碎块在生命周期 t∈[0,1] 内的垂直位移比例与 Q 弹压扁拉伸系数。
+
+    返回 (dy_norm, squash_x, squash_y)：
+    - dy_norm: 相对起点的垂直偏移比例（负值向上跳，正值向下坠）
+    - squash_x, squash_y: 落地瞬间水平拉宽、纵向压扁的果冻形变系数
+    """
+    t = max(0.0, min(1.0, t))
+    # 0.0 ~ 0.56：第一段向上抛起并落回地面；0.56 ~ 1.0：落地后 Q 弹二次小跳
+    if t < 0.56:
+        u = t / 0.56
+        # 抛物线先上冲(-0.38)再下坠(+0.45)
+        dy = -0.38 * math.sin(u * math.pi) + 0.42 * (u ** 2)
+        squash_x, squash_y = 1.0, 1.0
+    else:
+        u = (t - 0.56) / 0.44
+        # 触地瞬间（u 接近 0）略微压扁，随后弹起再落回
+        impact = max(0.0, 1.0 - u * 3.2)
+        squash_x = 1.0 + 0.34 * impact
+        squash_y = 1.0 - 0.28 * impact
+        dy = 0.42 - 0.26 * math.sin(u * math.pi)
+    return dy, squash_x, squash_y
+
+
 class ManualWalkState:
     """“自己试着走”模式的状态机（纯逻辑，不依赖 Qt 界面，方便单元测试）。"""
 
@@ -487,7 +521,7 @@ class MazeCanvas(QWidget):
                         trail_color,
                     )
 
-        # 最新一步在 anim_t 期间叠加呼吸脉冲
+        # 最新一步在 anim_t 期间叠加果冻 Q 弹弹出 + 未挖石块先微胀再“啵”地碎裂消失
         if snap.last_edge is not None:
             ease = 1.0 - (1.0 - anim_t) ** 3
             pulse = 1.0 - 0.6 * ease
@@ -495,10 +529,32 @@ class MazeCanvas(QWidget):
             peak_c = DIV_ACTIVE_COLOR if snap.last_action == "add" else GEN_ACTIVE_COLOR
             active_color = _lerp_color(base_t, peak_c, pulse)
             for r, c in snap.last_edge:
-                painter.fillRect(
-                    QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
-                    active_color,
-                )
+                cx = ox + (c + 0.5) * cell_px
+                cy = oy + (r + 0.5) * cell_px
+                if not snap.maze.initial_open and snap.last_action != "add" and 0.0 <= anim_t < 1.0:
+                    # 刚挖通的地面先用 Q 弹过冲缩放弹出
+                    pop_scale = min(1.08, max(0.75, _ease_out_back(min(1.0, anim_t * 1.4), overshoot=1.9)))
+                    pw = cell_px * pop_scale
+                    painter.fillRect(
+                        QRectF(cx - pw * 0.5, cy - pw * 0.5, pw, pw),
+                        active_color,
+                    )
+                    # 前 35% 时间内保留一块 Q 弹压扁→缩小的原石方块残影，营造“敲碎瞬间”
+                    if anim_t < 0.35:
+                        k = anim_t / 0.35
+                        # 先略微横向鼓胀压扁，再快速缩没
+                        sx = (1.0 + 0.16 * math.sin(k * math.pi)) * (1.0 - k ** 2)
+                        sy = (1.0 - 0.14 * math.sin(k * math.pi)) * (1.0 - k ** 2)
+                        bw = max(1.0, cell_px * 0.88 * sx)
+                        bh = max(1.0, cell_px * 0.88 * sy)
+                        block_c = QColor(GEN_UNCARVED_COLOR)
+                        block_c.setAlpha(int(235 * (1.0 - k)))
+                        painter.fillRect(QRectF(cx - bw * 0.5, cy - bh * 0.5, bw, bh), block_c)
+                else:
+                    painter.fillRect(
+                        QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
+                        active_color,
+                    )
 
     def _paint_carving_fx(
         self,
@@ -531,7 +587,6 @@ class MazeCanvas(QWidget):
         mid_y = (wy1 + wy2) * 0.5
         cursor_base = DIV_CURSOR_COLOR if is_add else GEN_CURSOR_COLOR
         active_base = DIV_ACTIVE_COLOR if is_add else GEN_ACTIVE_COLOR
-        spark_alt = DIV_SPARK_COLOR if is_add else GEN_SPARK_COLOR
 
         if 0.0 <= anim_t < 1.0:
             ease = 1.0 - (1.0 - anim_t) ** 3
@@ -577,18 +632,49 @@ class MazeCanvas(QWidget):
             painter.setBrush(QBrush(grad))
             painter.drawEllipse(QPointF(mid_x, mid_y), radius, radius)
 
-            # 3. 6 颗确定性飞散火花微粒（由格坐标决定方向，前进和回退完全可逆）
-            base_angle = ((r1 * 73 + c1 * 139 + r2 * 37 + c2 * 97) % 360) * math.pi / 180.0
-            for i in range(6):
-                angle = base_angle + i * (math.pi / 3.0) + (0.18 if i % 2 == 0 else -0.15)
-                dist = cell_px * (0.12 + (0.48 + 0.14 * (i % 2)) * ease)
-                px = mid_x + math.cos(angle) * dist
-                py = mid_y + math.sin(angle) * dist
-                spark_r = max(1.0, cell_px * 0.08 * (1.0 - 0.6 * ease))
-                spark_color = QColor(spark_alt if i % 2 == 0 else cursor_base)
-                spark_color.setAlpha(int(230 * (1.0 - ease)))
-                painter.setBrush(QBrush(spark_color))
-                painter.drawEllipse(QPointF(px, py), spark_r, spark_r)
+            # 3. 12 块 Minecraft 风格 Q 弹方块碎片（小像素块 + 旋转 + 重力抛物线 + 触地 Q 弹回跳）
+            base_seed = r1 * 73 + c1 * 139 + r2 * 37 + c2 * 97
+            dy_norm, squash_x, squash_y = _mc_bounce_physics(anim_t)
+            # 碎片配色：石块碎屑 + 墙壁深块 + 高光亮块
+            chip_palette = (
+                (DIV_TRAIL_COLOR, DIV_CURSOR_COLOR, DIV_SPARK_COLOR, WALL_COLOR)
+                if is_add
+                else (GEN_UNCARVED_COLOR, WALL_COLOR, GEN_CURSOR_COLOR, GEN_SPARK_COLOR)
+            )
+            for i in range(12):
+                h = (base_seed + i * 53) % 360
+                # 让碎片从墙缝中点以及两侧格心炸开，更有“方块敲碎”的体积感
+                spread_angle = (h / 360.0) * 2.0 * math.pi
+                speed_h = 0.28 + ((i * 29 + base_seed) % 10) * 0.055
+                # 水平飞散带缓出阻力，垂直叠加 Q 弹重力抛物线
+                px = mid_x + math.cos(spread_angle) * cell_px * speed_h * ease
+                py = mid_y + math.sin(spread_angle) * cell_px * (speed_h * 0.45) * ease + cell_px * dy_norm * (0.75 + 0.1 * (i % 3))
+
+                # 碎片大小先由 Q 弹过冲弹出，接近尾声时快速缩小消失
+                life_scale = _ease_out_back(min(1.0, anim_t * 3.5), overshoot=1.5) if anim_t < 0.35 else max(0.0, 1.0 - ((anim_t - 0.35) / 0.65) ** 2)
+                chip_base = max(1.6, cell_px * (0.14 + 0.03 * (i % 3)) * life_scale)
+                chip_w = chip_base * squash_x
+                chip_h = chip_base * squash_y
+
+                chip_color = QColor(chip_palette[i % len(chip_palette)])
+                alpha_chip = int(245 * (1.0 - max(0.0, (anim_t - 0.55) / 0.45)))
+                chip_color.setAlpha(max(0, min(255, alpha_chip)))
+                edge_color = QColor(WALL_COLOR)
+                edge_color.setAlpha(max(0, min(255, int(alpha_chip * 0.75))))
+
+                rot_deg = ((i % 2 * 2 - 1) * (45 + (i * 31) % 90)) * ease
+                painter.save()
+                painter.translate(px, py)
+                painter.rotate(rot_deg)
+                rect = QRectF(-chip_w * 0.5, -chip_h * 0.5, chip_w, chip_h)
+                painter.setBrush(QBrush(chip_color))
+                painter.setPen(QPen(edge_color, max(0.8, cell_px * 0.03)))
+                painter.drawRect(rect)
+                # 左上角加一点像素方块高光，更有 Minecraft 立体碎块感
+                if chip_w > 3.0 and chip_h > 3.0:
+                    hi = QColor(255, 255, 255, int(alpha_chip * 0.45))
+                    painter.fillRect(QRectF(-chip_w * 0.5, -chip_h * 0.5, chip_w * 0.45, chip_h * 0.45), hi)
+                painter.restore()
 
         # 生成进行中时为当前边两侧保留柔和边框，便于停步观察当前位置
         if snap.phase == "生成中":

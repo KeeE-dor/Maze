@@ -341,6 +341,31 @@ def test_division_wall_building_and_weighted_mud_rendering():
         win.close()
 
 
+def test_minecraft_bouncy_shatter_fx():
+    """验证 Minecraft 风格 Q 弹方块碎裂物理函数与拆墙中段帧离屏渲染正常。"""
+    _get_app()
+    assert qt_view._ease_out_back(0.0) == 0.0
+    assert qt_view._ease_out_back(1.0) == 1.0
+    assert qt_view._ease_out_back(0.6) > 1.0  # 存在 Q 弹过冲
+
+    dy_up, _, _ = qt_view._mc_bounce_physics(0.25)
+    dy_hit, sx, sy = qt_view._mc_bounce_physics(0.58)
+    assert dy_up < 0  # 起跳阶段向上飞
+    assert dy_hit > 0  # 触地阶段下落
+    assert sx > 1.0 and sy < 1.0  # 触地瞬间横向压扁拉伸
+
+    maze = Maze.generate(4, 4, method="backtracker")
+    tl = qt_view.GenerationTimeline(maze)
+    canvas = qt_view.MazeCanvas()
+    try:
+        canvas.resize(400, 400)
+        for anim_t in (0.2, 0.58, 0.9):
+            canvas.set_generation_state(tl, 3, anim_t=anim_t)
+            assert not canvas.grab().isNull()
+    finally:
+        canvas.close()
+
+
 def test_qt_view_decoupled_from_algorithms():
     src = (Path(__file__).resolve().parent.parent / "maze" / "render" / "qt_view.py").read_text(
         encoding="utf-8"
