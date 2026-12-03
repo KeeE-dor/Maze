@@ -386,6 +386,7 @@ class MazeCanvas(QWidget):
         self._gen_timeline: GenerationTimeline | None = None
         self._step: int = 0
         self._gen_anim_t: float = 1.0
+        self._gen_trail_fade: float = 1.0
 
     def set_manual_state(self, maze: Maze, walk_state: ManualWalkState) -> None:
         """切换为“自己试着走”模式并刷新画面。"""
@@ -411,6 +412,7 @@ class MazeCanvas(QWidget):
         timeline: GenerationTimeline,
         step: int,
         anim_t: float = 1.0,
+        trail_fade: float = 1.0,
     ) -> None:
         """切换为“迷宫生成动画”模式，渲染第 step 步的拆墙状态与过渡帧 anim_t (0.0~1.0)。"""
         self._mode = "generation"
@@ -420,6 +422,7 @@ class MazeCanvas(QWidget):
         self._gen_timeline = timeline
         self._step = step
         self._gen_anim_t = max(0.0, min(1.0, anim_t))
+        self._gen_trail_fade = max(0.0, min(1.0, trail_fade))
         self.update()
 
     def paintEvent(self, event) -> None:
@@ -448,7 +451,9 @@ class MazeCanvas(QWidget):
         oy = (self.height() - maze_h) / 2.0
 
         if gen_snap is not None:
-            self._paint_generation(painter, gen_snap, self._gen_anim_t, ox, oy, cell_px, maze_w, maze_h)
+            self._paint_generation(
+                painter, gen_snap, self._gen_anim_t, self._gen_trail_fade, ox, oy, cell_px, maze_w, maze_h
+            )
             if gen_snap.clamped_step == gen_snap.total_steps and gen_snap.total_steps > 0:
                 self._paint_weights_overlay(painter, maze, ox, oy, cell_px, draw_base=True)
                 self._paint_endpoints(painter, maze, ox, oy, cell_px)
@@ -490,6 +495,7 @@ class MazeCanvas(QWidget):
         painter: QPainter,
         snap: GenerationSnapshot,
         anim_t: float,
+        trail_fade: float,
         ox: float,
         oy: float,
         cell_px: float,
@@ -507,18 +513,18 @@ class MazeCanvas(QWidget):
                     CELL_COLOR,
                 )
 
-        # 生成完成后（且最后一帧过渡结束）不再残留余晖，保持地面颜色干净统一
-        show_fx = snap.phase != "已完成" or anim_t < 1.0
-        # 若已到达最后一步，余晖随 anim_t 平滑淡出至纯白底色，避免突变
-        trail_fade = (1.0 - anim_t) if snap.phase == "已完成" else 1.0
-
-        # 绘制最近几步留下的余晖（拆墙为薄荷绿，筑墙为淡靛蓝）
-        if show_fx:
+        # 绘制最近几步留下的余晖（随时间 trail_fade 从旧到新波浪式褪回干净底色，暂停时也会继续渐变）
+        if trail_fade > 0.0:
             recent_list = snap.recent_steps if snap.recent_steps else tuple(("remove", a, b) for a, b in snap.recent_edges)
             total_recent = len(recent_list)
             if total_recent > 0:
+                age_progress = 1.0 - trail_fade
                 for idx, (action, a, b) in enumerate(recent_list):
-                    w = ((idx + 1) / total_recent) * 0.85 * trail_fade
+                    # 越早的格子越先褪去，最新的格子最后褪去
+                    remain = max(0.0, (idx + 1) / total_recent - age_progress)
+                    if remain <= 0.0:
+                        continue
+                    w = remain * 0.85
                     target_trail = DIV_TRAIL_COLOR if action == "add" else GEN_TRAIL_COLOR
                     trail_color = _lerp_color(CELL_COLOR, target_trail, w)
                     for r, c in (a, b):
@@ -528,7 +534,7 @@ class MazeCanvas(QWidget):
                         )
 
         # 最新一步在 anim_t 期间叠加果冻 Q 弹弹出 + 未挖石块先微胀再“啵”地碎裂消失
-        if show_fx and snap.last_edge is not None:
+        if anim_t < 1.0 and snap.last_edge is not None:
             ease = 1.0 - (1.0 - anim_t) ** 3
             pulse = 1.0 - 0.6 * ease
             base_t = DIV_TRAIL_COLOR if snap.last_action == "add" else GEN_TRAIL_COLOR
@@ -1027,6 +1033,7 @@ class MazeMainWindow(QMainWindow):
         self._gen_playing = False
         self._gen_step_acc = 0.0
         self._gen_anim_t = 1.0
+        self._gen_trail_fade = 0.0
         self._gen_single_anim = False
 
         # 自动播放定时器（对比模式与生成动画模式共用，按当前页分别推进）
@@ -1474,10 +1481,11 @@ class MazeMainWindow(QMainWindow):
         if reset_fx:
             self._gen_single_anim = False
             self._gen_anim_t = 1.0
+            self._gen_trail_fade = 0.0
             self._timer.stop()
         else:
-            # 暂停或刚走完最后一步时，保留独立 FX 计时器让当前碎裂与渐变播完到 1.0
-            if self._gen_anim_t < 1.0:
+            # 暂停或刚走完最后一步时，保留独立 FX 计时器让碎裂与背景余晖继续平滑渐变完
+            if self._gen_anim_t < 1.0 or self._gen_trail_fade > 0.0:
                 self._gen_single_anim = True
                 if not self._timer.isActive():
                     self._timer.start(16)
@@ -1505,11 +1513,12 @@ class MazeMainWindow(QMainWindow):
         self._refresh_generation()
 
     def gen_step_forward(self) -> None:
-        """生成动画手动前进一堵墙，并播放约 180 ms 的平滑拆墙缓动。"""
+        """生成动画手动前进一堵墙，并播放独立碎裂与背景渐变。"""
         self._stop_playback()
         if self._gen_step < self._gen_max_step:
             self._gen_step += 1
             self._gen_anim_t = 0.0
+            self._gen_trail_fade = 1.0
             self._gen_single_anim = True
             self._refresh_generation()
             self._timer.start(16)
@@ -1535,15 +1544,18 @@ class MazeMainWindow(QMainWindow):
             if self._gen_step < self._gen_max_step:
                 self._gen_step += 1
                 self._gen_anim_t = 0.0
+                self._gen_trail_fade = 1.0
             else:
                 self._gen_anim_t = 1.0
+                self._gen_trail_fade = 0.0
             self._gen_playing = True
             self.btn_gen_play_pause.setText("⏸ 暂停")
             self._refresh_generation()
             self._timer.start(16)
 
     def _on_timer_tick(self) -> None:
-        fx_step = 16.0 / 260.0  # 特效独立生命周期约 260 ms，不受步进速度或暂停影响
+        fx_step = 16.0 / 260.0     # Q 弹碎裂独立生命周期约 260 ms
+        trail_step = 16.0 / 650.0  # 背景余晖波浪式退潮约 650 ms，暂停后依然继续渐变
         if self._gen_playing:
             speed = max(1, self.gen_speed_slider.value())
             self._gen_step_acc += speed / 60.0
@@ -1553,18 +1565,25 @@ class MazeMainWindow(QMainWindow):
                 if self._gen_step + advance < self._gen_max_step:
                     self._gen_step += advance
                     self._gen_anim_t = 0.0
+                    self._gen_trail_fade = 1.0
                 else:
                     if self._gen_step < self._gen_max_step:
                         self._gen_step = self._gen_max_step
                         self._gen_anim_t = 0.0
+                        self._gen_trail_fade = 1.0
                     self._stop_playback(reset_fx=False)
-            elif self._gen_anim_t < 1.0:
-                self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
+            else:
+                if self._gen_anim_t < 1.0:
+                    self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
+                if self._gen_trail_fade > 0.0:
+                    self._gen_trail_fade = max(0.0, self._gen_trail_fade - trail_step)
             self._refresh_generation()
         elif self._gen_single_anim:
-            self._gen_anim_t += fx_step
-            if self._gen_anim_t >= 1.0:
-                self._gen_anim_t = 1.0
+            if self._gen_anim_t < 1.0:
+                self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
+            if self._gen_trail_fade > 0.0:
+                self._gen_trail_fade = max(0.0, self._gen_trail_fade - trail_step)
+            if self._gen_anim_t >= 1.0 and self._gen_trail_fade <= 0.0:
                 self._gen_single_anim = False
                 self._timer.stop()
             self._refresh_generation()
@@ -1601,7 +1620,9 @@ class MazeMainWindow(QMainWindow):
         self.gen_info_label.setText(
             f"生成方式：{gen_label}  |  状态：{snap.phase}  |  已{verb}：{snap.clamped_step}/{snap.total_steps}"
         )
-        self.gen_canvas.set_generation_state(self._gen_timeline, self._gen_step, self._gen_anim_t)
+        self.gen_canvas.set_generation_state(
+            self._gen_timeline, self._gen_step, self._gen_anim_t, self._gen_trail_fade
+        )
 
     def _refresh_manual(self) -> None:
         has_mud = self._maze.has_weighted_terrain()

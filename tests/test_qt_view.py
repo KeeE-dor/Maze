@@ -377,20 +377,22 @@ def test_generation_fx_continues_after_pause():
         assert win._gen_playing
         paused_step = win._gen_step
         assert win._gen_anim_t == 0.0
+        assert win._gen_trail_fade == 1.0
 
-        # 立即暂停：步进停止，但独立 FX 定时器保持运行直到 anim_t == 1.0
+        # 立即暂停：步进停止，但独立 FX 定时器保持运行直到 anim_t == 1.0 且背景余晖 trail_fade == 0.0
         win.toggle_gen_play()
         assert not win._gen_playing
         assert win._gen_single_anim
         assert win._timer.isActive()
 
-        for _ in range(30):
+        for _ in range(60):
             if not win._timer.isActive():
                 break
             win._on_timer_tick()
 
         assert win._gen_step == paused_step  # 暂停期间步数绝不前进
         assert win._gen_anim_t == 1.0
+        assert win._gen_trail_fade == 0.0
         assert not win._gen_single_anim
         assert not win._timer.isActive()
     finally:
