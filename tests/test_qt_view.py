@@ -366,6 +366,37 @@ def test_minecraft_bouncy_shatter_fx():
         canvas.close()
 
 
+def test_generation_fx_continues_after_pause():
+    """验证生成动画暂停后步数冻结，但当前碎裂与渐变特效仍独立平滑播完至 1.0。"""
+    _get_app()
+    maze = Maze.generate(5, 5, method="kruskal")
+    win = qt_view.MazeMainWindow(maze, "kruskal", GENERATORS, BFS_SOLVERS, DFS_SOLVERS)
+    try:
+        win.switch_mode(2)
+        win.toggle_gen_play()
+        assert win._gen_playing
+        paused_step = win._gen_step
+        assert win._gen_anim_t == 0.0
+
+        # 立即暂停：步进停止，但独立 FX 定时器保持运行直到 anim_t == 1.0
+        win.toggle_gen_play()
+        assert not win._gen_playing
+        assert win._gen_single_anim
+        assert win._timer.isActive()
+
+        for _ in range(30):
+            if not win._timer.isActive():
+                break
+            win._on_timer_tick()
+
+        assert win._gen_step == paused_step  # 暂停期间步数绝不前进
+        assert win._gen_anim_t == 1.0
+        assert not win._gen_single_anim
+        assert not win._timer.isActive()
+    finally:
+        win.close()
+
+
 def test_qt_view_decoupled_from_algorithms():
     src = (Path(__file__).resolve().parent.parent / "maze" / "render" / "qt_view.py").read_text(
         encoding="utf-8"

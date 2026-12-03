@@ -509,6 +509,8 @@ class MazeCanvas(QWidget):
 
         # 生成完成后（且最后一帧过渡结束）不再残留余晖，保持地面颜色干净统一
         show_fx = snap.phase != "已完成" or anim_t < 1.0
+        # 若已到达最后一步，余晖随 anim_t 平滑淡出至纯白底色，避免突变
+        trail_fade = (1.0 - anim_t) if snap.phase == "已完成" else 1.0
 
         # 绘制最近几步留下的余晖（拆墙为薄荷绿，筑墙为淡靛蓝）
         if show_fx:
@@ -516,9 +518,9 @@ class MazeCanvas(QWidget):
             total_recent = len(recent_list)
             if total_recent > 0:
                 for idx, (action, a, b) in enumerate(recent_list):
-                    w = (idx + 1) / total_recent
+                    w = ((idx + 1) / total_recent) * 0.85 * trail_fade
                     target_trail = DIV_TRAIL_COLOR if action == "add" else GEN_TRAIL_COLOR
-                    trail_color = _lerp_color(CELL_COLOR, target_trail, w * 0.85)
+                    trail_color = _lerp_color(CELL_COLOR, target_trail, w)
                     for r, c in (a, b):
                         painter.fillRect(
                             QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
@@ -1023,6 +1025,7 @@ class MazeMainWindow(QMainWindow):
         self._gen_step = 0
         self._gen_max_step = self._gen_timeline.total_steps
         self._gen_playing = False
+        self._gen_step_acc = 0.0
         self._gen_anim_t = 1.0
         self._gen_single_anim = False
 
@@ -1464,12 +1467,23 @@ class MazeMainWindow(QMainWindow):
             interval_ms = max(10, int(1000 / max(1, self.speed_slider.value())))
             self._timer.start(interval_ms)
 
-    def _stop_playback(self) -> None:
+    def _stop_playback(self, *, reset_fx: bool = True) -> None:
         self._playing = False
         self._gen_playing = False
-        self._gen_single_anim = False
-        self._gen_anim_t = 1.0
-        self._timer.stop()
+        self._gen_step_acc = 0.0
+        if reset_fx:
+            self._gen_single_anim = False
+            self._gen_anim_t = 1.0
+            self._timer.stop()
+        else:
+            # 暂停或刚走完最后一步时，保留独立 FX 计时器让当前碎裂与渐变播完到 1.0
+            if self._gen_anim_t < 1.0:
+                self._gen_single_anim = True
+                if not self._timer.isActive():
+                    self._timer.start(16)
+            else:
+                self._gen_single_anim = False
+                self._timer.stop()
         if hasattr(self, "btn_play_pause"):
             self.btn_play_pause.setText("▶ 播放")
         if hasattr(self, "btn_gen_play_pause"):
@@ -1509,14 +1523,15 @@ class MazeMainWindow(QMainWindow):
             self._refresh_generation()
 
     def toggle_gen_play(self) -> None:
-        """切换生成动画 60 FPS 自动播放与暂停。"""
+        """切换生成动画 60 FPS 自动播放与暂停（暂停时当前碎裂渐变仍会独立播完）。"""
         if self._gen_playing:
-            self._stop_playback()
+            self._stop_playback(reset_fx=False)
             self._refresh_generation()
         else:
             if self._gen_step >= self._gen_max_step:
                 self._gen_step = 0
             self._gen_single_anim = False
+            self._gen_step_acc = 0.0
             if self._gen_step < self._gen_max_step:
                 self._gen_step += 1
                 self._gen_anim_t = 0.0
@@ -1528,20 +1543,26 @@ class MazeMainWindow(QMainWindow):
             self._timer.start(16)
 
     def _on_timer_tick(self) -> None:
+        fx_step = 16.0 / 260.0  # 特效独立生命周期约 260 ms，不受步进速度或暂停影响
         if self._gen_playing:
             speed = max(1, self.gen_speed_slider.value())
-            self._gen_anim_t += speed / 60.0
-            if self._gen_anim_t >= 1.0:
-                advance = int(self._gen_anim_t)
-                self._gen_anim_t -= advance
-                if self._gen_step + advance <= self._gen_max_step:
+            self._gen_step_acc += speed / 60.0
+            if self._gen_step_acc >= 1.0:
+                advance = int(self._gen_step_acc)
+                self._gen_step_acc -= advance
+                if self._gen_step + advance < self._gen_max_step:
                     self._gen_step += advance
+                    self._gen_anim_t = 0.0
                 else:
-                    self._gen_step = self._gen_max_step
-                    self._stop_playback()
+                    if self._gen_step < self._gen_max_step:
+                        self._gen_step = self._gen_max_step
+                        self._gen_anim_t = 0.0
+                    self._stop_playback(reset_fx=False)
+            elif self._gen_anim_t < 1.0:
+                self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
             self._refresh_generation()
         elif self._gen_single_anim:
-            self._gen_anim_t += 16.0 / 180.0
+            self._gen_anim_t += fx_step
             if self._gen_anim_t >= 1.0:
                 self._gen_anim_t = 1.0
                 self._gen_single_anim = False
