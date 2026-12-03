@@ -507,22 +507,26 @@ class MazeCanvas(QWidget):
                     CELL_COLOR,
                 )
 
+        # 生成完成后（且最后一帧过渡结束）不再残留余晖，保持地面颜色干净统一
+        show_fx = snap.phase != "已完成" or anim_t < 1.0
+
         # 绘制最近几步留下的余晖（拆墙为薄荷绿，筑墙为淡靛蓝）
-        recent_list = snap.recent_steps if snap.recent_steps else tuple(("remove", a, b) for a, b in snap.recent_edges)
-        total_recent = len(recent_list)
-        if total_recent > 0:
-            for idx, (action, a, b) in enumerate(recent_list):
-                w = (idx + 1) / total_recent
-                target_trail = DIV_TRAIL_COLOR if action == "add" else GEN_TRAIL_COLOR
-                trail_color = _lerp_color(CELL_COLOR, target_trail, w * 0.85)
-                for r, c in (a, b):
-                    painter.fillRect(
-                        QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
-                        trail_color,
-                    )
+        if show_fx:
+            recent_list = snap.recent_steps if snap.recent_steps else tuple(("remove", a, b) for a, b in snap.recent_edges)
+            total_recent = len(recent_list)
+            if total_recent > 0:
+                for idx, (action, a, b) in enumerate(recent_list):
+                    w = (idx + 1) / total_recent
+                    target_trail = DIV_TRAIL_COLOR if action == "add" else GEN_TRAIL_COLOR
+                    trail_color = _lerp_color(CELL_COLOR, target_trail, w * 0.85)
+                    for r, c in (a, b):
+                        painter.fillRect(
+                            QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
+                            trail_color,
+                        )
 
         # 最新一步在 anim_t 期间叠加果冻 Q 弹弹出 + 未挖石块先微胀再“啵”地碎裂消失
-        if snap.last_edge is not None:
+        if show_fx and snap.last_edge is not None:
             ease = 1.0 - (1.0 - anim_t) ** 3
             pulse = 1.0 - 0.6 * ease
             base_t = DIV_TRAIL_COLOR if snap.last_action == "add" else GEN_TRAIL_COLOR
