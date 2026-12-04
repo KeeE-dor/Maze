@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -35,12 +36,187 @@ from PySide6.QtWidgets import (
 
 from maze.model import DELTA, E, Maze, N, S, SolveResult, W
 
-# 迷宫绘制配色方案
-BG_COLOR = QColor(242, 244, 247)
-CELL_COLOR = QColor(250, 250, 246)
-WALL_COLOR = QColor(42, 46, 54)
-START_COLOR = QColor(72, 196, 118)
-END_COLOR = QColor(232, 88, 88)
+# 迷宫绘制配色方案（极简浅色纸感）
+BG_COLOR = QColor(255, 255, 255)
+CELL_COLOR = QColor(252, 252, 251)
+WALL_COLOR = QColor(31, 35, 41)
+START_COLOR = QColor(34, 197, 94)
+END_COLOR = QColor(239, 68, 68)
+
+# 极简主义全局 Qt 样式表（Apple / Linear 浅色纸感 + 石墨黑强调）
+MINIMAL_STYLESHEET = """
+QMainWindow, QDialog {
+    background-color: #F7F8FA;
+    color: #18181B;
+    font-family: "Microsoft YaHei UI", "Segoe UI", "PingFang SC", sans-serif;
+    font-size: 13px;
+}
+QWidget {
+    color: #18181B;
+}
+QLabel {
+    background: transparent;
+}
+QLabel#titleLabel {
+    font-size: 15px;
+    font-weight: 600;
+    color: #111827;
+}
+QLabel#dialogTitle {
+    font-size: 17px;
+    font-weight: 600;
+    color: #111827;
+    padding-bottom: 4px;
+}
+QLabel#mutedLabel {
+    color: #6B7280;
+    font-size: 12px;
+}
+QLabel#hintLabel {
+    color: #9CA3AF;
+    font-size: 11px;
+}
+QFrame#segmentBar {
+    background-color: #ECEEF2;
+    border-radius: 9px;
+}
+QPushButton {
+    background-color: #FFFFFF;
+    color: #27272A;
+    border: 1px solid #E4E4E7;
+    border-radius: 7px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton:hover {
+    background-color: #F4F4F5;
+    border-color: #D4D4D8;
+}
+QPushButton:pressed {
+    background-color: #E4E4E7;
+}
+QPushButton#segBtn {
+    background-color: transparent;
+    color: #52525B;
+    border: none;
+    border-radius: 7px;
+    padding: 5px 14px;
+    font-weight: 500;
+}
+QPushButton#segBtn:hover {
+    color: #18181B;
+}
+QPushButton#segBtn:checked {
+    background-color: #FFFFFF;
+    color: #111827;
+    font-weight: 600;
+}
+QPushButton#primaryBtn {
+    background-color: #18181B;
+    color: #FFFFFF;
+    border: 1px solid #18181B;
+    border-radius: 7px;
+    padding: 6px 16px;
+    font-weight: 600;
+}
+QPushButton#primaryBtn:hover {
+    background-color: #27272A;
+}
+QPushButton#iconBtn {
+    background-color: #FFFFFF;
+    color: #27272A;
+    border: 1px solid #E4E4E7;
+    border-radius: 7px;
+    padding: 4px 9px;
+    min-width: 28px;
+    font-size: 12px;
+}
+QPushButton#iconBtn:hover {
+    background-color: #F4F4F5;
+    border-color: #D4D4D8;
+}
+QPushButton#iconPrimaryBtn {
+    background-color: #18181B;
+    color: #FFFFFF;
+    border: 1px solid #18181B;
+    border-radius: 7px;
+    padding: 4px 12px;
+    min-width: 36px;
+    font-size: 12px;
+    font-weight: 600;
+}
+QPushButton#iconPrimaryBtn:hover {
+    background-color: #27272A;
+}
+QComboBox, QSpinBox {
+    background-color: #FFFFFF;
+    color: #18181B;
+    border: 1px solid #E4E4E7;
+    border-radius: 7px;
+    padding: 4px 10px;
+    min-height: 20px;
+}
+QComboBox:hover, QSpinBox:hover {
+    border-color: #D4D4D8;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 20px;
+}
+QComboBox QAbstractItemView {
+    background-color: #FFFFFF;
+    color: #18181B;
+    border: 1px solid #E4E4E7;
+    border-radius: 8px;
+    selection-background-color: #F4F4F5;
+    selection-color: #111827;
+    padding: 4px;
+    outline: 0;
+}
+QSlider::groove:horizontal {
+    height: 4px;
+    background: #E4E4E7;
+    border-radius: 2px;
+}
+QSlider::sub-page:horizontal {
+    background: #18181B;
+    border-radius: 2px;
+}
+QSlider::handle:horizontal {
+    background: #18181B;
+    border: 2px solid #FFFFFF;
+    width: 12px;
+    height: 12px;
+    margin: -5px 0;
+    border-radius: 7px;
+}
+QSlider::handle:horizontal:hover {
+    background: #3F3F46;
+}
+QGroupBox {
+    background-color: #FFFFFF;
+    border: 1px solid #EAECEF;
+    border-radius: 12px;
+    margin-top: 0px;
+    padding: 12px 12px 10px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #111827;
+}
+QGroupBox::title {
+    subcontrol-origin: padding;
+    subcontrol-position: top left;
+    left: 12px;
+    top: 8px;
+    color: #111827;
+}
+QFrame#canvasCard {
+    background-color: #FFFFFF;
+    border: 1px solid #EAECEF;
+    border-radius: 12px;
+}
+"""
 
 # 手动走迷宫配色
 MANUAL_VISITED_COLOR = QColor(214, 234, 255)
@@ -920,11 +1096,21 @@ class StartupDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("迷宫生成配置")
-        self.setMinimumWidth(340)
+        self.setWindowTitle("新建迷宫")
+        self.setMinimumWidth(360)
+        self.setStyleSheet(MINIMAL_STYLESHEET)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
+
+        title = QLabel("迷宫配置", self)
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
+
         form = QFormLayout()
+        form.setVerticalSpacing(10)
+        form.setHorizontalSpacing(14)
 
         self.rows_spin = QSpinBox(self)
         self.rows_spin.setRange(2, 60)
@@ -951,15 +1137,16 @@ class StartupDialog(QDialog):
         self.mud_spin.setSuffix("%")
         self.mud_spin.setValue(max(0, min(50, round(initial_mud_ratio * 100))))
 
-        form.addRow("迷宫行数：", self.rows_spin)
-        form.addRow("迷宫列数：", self.cols_spin)
-        form.addRow("生成方式：", self.gen_combo)
-        form.addRow("拆环比例（制造多路径）：", self.loop_spin)
-        form.addRow("泥地比例（高代价=5）：", self.mud_spin)
+        form.addRow("行数", self.rows_spin)
+        form.addRow("列数", self.cols_spin)
+        form.addRow("算法", self.gen_combo)
+        form.addRow("拆环", self.loop_spin)
+        form.addRow("泥地", self.mud_spin)
         layout.addLayout(form)
 
         buttons = QDialogButtonBox(self)
-        ok_btn = buttons.addButton("生成迷宫", QDialogButtonBox.AcceptRole)
+        ok_btn = buttons.addButton("生成", QDialogButtonBox.AcceptRole)
+        ok_btn.setObjectName("primaryBtn")
         ok_btn.setDefault(True)
         buttons.addButton("取消", QDialogButtonBox.RejectRole)
         buttons.accepted.connect(self.accept)
@@ -1001,8 +1188,9 @@ class MazeMainWindow(QMainWindow):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("迷宫系统 - 生成动画 / 交互探索 / 算法对比")
-        self.resize(1140, 720)
+        self.setWindowTitle("Maze")
+        self.resize(1120, 720)
+        self.setStyleSheet(MINIMAL_STYLESHEET)
         # 让主窗口本身能接收键盘焦点，防止方向键被按钮或下拉框吞掉
         self.setFocusPolicy(Qt.StrongFocus)
 
@@ -1050,88 +1238,116 @@ class MazeMainWindow(QMainWindow):
         central = QWidget(self)
         self.setCentralWidget(central)
         root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(12, 10, 12, 10)
-        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(20, 16, 20, 14)
+        root_layout.setSpacing(12)
 
-        # ---- 1. 顶部工具栏 ----
+        # ---- 1. 极简顶部导航栏 ----
         top_bar = QHBoxLayout()
+        top_bar.setSpacing(10)
         self.info_label = QLabel(self)
-        self.info_label.setStyleSheet("font-weight: bold; font-size: 14px;")
+        self.info_label.setObjectName("titleLabel")
         top_bar.addWidget(self.info_label)
         top_bar.addStretch(1)
 
-        self.btn_mode_gen = QPushButton("生成动画", self)
+        # 分段模式切换胶囊（生成 / 探索 / 对比）
+        seg_frame = QFrame(self)
+        seg_frame.setObjectName("segmentBar")
+        seg_layout = QHBoxLayout(seg_frame)
+        seg_layout.setContentsMargins(3, 3, 3, 3)
+        seg_layout.setSpacing(2)
+
+        self.btn_mode_gen = QPushButton("生成", self)
+        self.btn_mode_gen.setObjectName("segBtn")
         self.btn_mode_gen.setCheckable(True)
         self.btn_mode_gen.setFocusPolicy(Qt.NoFocus)
         self.btn_mode_gen.clicked.connect(lambda: self.switch_mode(2))
 
-        self.btn_mode_manual = QPushButton("自己试着走", self)
+        self.btn_mode_manual = QPushButton("探索", self)
+        self.btn_mode_manual.setObjectName("segBtn")
         self.btn_mode_manual.setCheckable(True)
         self.btn_mode_manual.setChecked(True)
         self.btn_mode_manual.setFocusPolicy(Qt.NoFocus)
         self.btn_mode_manual.clicked.connect(lambda: self.switch_mode(0))
 
-        self.btn_mode_compare = QPushButton("让程序走（算法同屏对比）", self)
+        self.btn_mode_compare = QPushButton("对比", self)
+        self.btn_mode_compare.setObjectName("segBtn")
         self.btn_mode_compare.setCheckable(True)
         self.btn_mode_compare.setFocusPolicy(Qt.NoFocus)
         self.btn_mode_compare.clicked.connect(lambda: self.switch_mode(1))
 
-        self.btn_regen = QPushButton("重新生成", self)
+        seg_layout.addWidget(self.btn_mode_gen)
+        seg_layout.addWidget(self.btn_mode_manual)
+        seg_layout.addWidget(self.btn_mode_compare)
+        top_bar.addWidget(seg_frame)
+        top_bar.addStretch(1)
+
+        self.btn_regen = QPushButton("换一张", self)
         self.btn_regen.setFocusPolicy(Qt.NoFocus)
         self.btn_regen.clicked.connect(self.regenerate_same_config)
 
-        self.btn_reconfig = QPushButton("重新配置...", self)
+        self.btn_reconfig = QPushButton("配置", self)
+        self.btn_reconfig.setObjectName("primaryBtn")
         self.btn_reconfig.setFocusPolicy(Qt.NoFocus)
         self.btn_reconfig.clicked.connect(self.reconfigure_maze)
 
-        top_bar.addWidget(self.btn_mode_gen)
-        top_bar.addWidget(self.btn_mode_manual)
-        top_bar.addWidget(self.btn_mode_compare)
-        top_bar.addSpacing(12)
         top_bar.addWidget(self.btn_regen)
         top_bar.addWidget(self.btn_reconfig)
         root_layout.addLayout(top_bar)
 
-        # ---- 2. 中央堆叠页面（第 0 页手动，第 1 页双算法同屏对比） ----
+        # ---- 2. 中央堆叠页面（第 0 页手动，第 1 页双算法同屏对比，第 2 页生成动画） ----
         self.stack = QStackedWidget(self)
         root_layout.addWidget(self.stack, stretch=1)
 
-        # 第 0 页：自己试着走
+        # 第 0 页：探索（自己试着走）
         manual_page = QWidget(self)
         manual_layout = QVBoxLayout(manual_page)
+        manual_layout.setContentsMargins(0, 0, 0, 0)
+        manual_layout.setSpacing(10)
+
         manual_bar = QHBoxLayout()
         self.manual_status_label = QLabel(self)
-        self.manual_hint_label = QLabel("使用方向键 或 W/A/S/D 移动（绿：起点，红：终点）", self)
-        self.manual_hint_label.setStyleSheet("color: #555;")
-        self.btn_reset_walk = QPushButton("回到起点", self)
+        self.manual_status_label.setObjectName("mutedLabel")
+        self.manual_hint_label = QLabel("方向键 / WASD 移动", self)
+        self.manual_hint_label.setObjectName("hintLabel")
+        self.btn_reset_walk = QPushButton("重置", self)
         self.btn_reset_walk.setFocusPolicy(Qt.NoFocus)
         self.btn_reset_walk.clicked.connect(self.reset_manual_walk)
 
         manual_bar.addWidget(self.manual_status_label)
         manual_bar.addStretch(1)
         manual_bar.addWidget(self.manual_hint_label)
+        manual_bar.addSpacing(8)
         manual_bar.addWidget(self.btn_reset_walk)
         manual_layout.addLayout(manual_bar)
 
         self.manual_win_banner = QLabel(self)
         self.manual_win_banner.setStyleSheet(
-            "background: #d8f5e0; color: #166534; padding: 6px 10px; "
-            "border-radius: 4px; font-weight: bold;"
+            "background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; "
+            "padding: 8px 14px; border-radius: 8px; font-weight: 600;"
         )
         self.manual_win_banner.setVisible(False)
         manual_layout.addWidget(self.manual_win_banner)
 
-        self.manual_canvas = MazeCanvas(manual_page)
-        manual_layout.addWidget(self.manual_canvas, stretch=1)
+        manual_card = QFrame(manual_page)
+        manual_card.setObjectName("canvasCard")
+        manual_card_layout = QVBoxLayout(manual_card)
+        manual_card_layout.setContentsMargins(8, 8, 8, 8)
+        self.manual_canvas = MazeCanvas(manual_card)
+        manual_card_layout.addWidget(self.manual_canvas, stretch=1)
+        manual_layout.addWidget(manual_card, stretch=1)
         self.stack.addWidget(manual_page)
 
-        # 第 1 页：让程序走（BFS vs DFS 同屏对比）
+        # 第 1 页：对比（双算法同屏对比）
         compare_page = QWidget(self)
         compare_layout = QVBoxLayout(compare_page)
+        compare_layout.setContentsMargins(0, 0, 0, 0)
+        compare_layout.setSpacing(10)
 
-        # 控制条第 1 行：算法版本切换 + 单步/播放控制 + 速度滑块
         ctrl_row1 = QHBoxLayout()
-        ctrl_row1.addWidget(QLabel("左侧算法:", self))
+        ctrl_row1.setSpacing(6)
+        lbl_left = QLabel("左", self)
+        lbl_left.setObjectName("mutedLabel")
+        ctrl_row1.addWidget(lbl_left)
         self.bfs_combo = QComboBox(self)
         self.bfs_combo.setFocusPolicy(Qt.NoFocus)
         for key, label, _ in self._bfs_solvers:
@@ -1139,8 +1355,10 @@ class MazeMainWindow(QMainWindow):
         self.bfs_combo.currentIndexChanged.connect(self._on_solver_variant_changed)
         ctrl_row1.addWidget(self.bfs_combo)
 
-        ctrl_row1.addSpacing(8)
-        ctrl_row1.addWidget(QLabel("右侧算法:", self))
+        ctrl_row1.addSpacing(6)
+        lbl_right = QLabel("右", self)
+        lbl_right.setObjectName("mutedLabel")
+        ctrl_row1.addWidget(lbl_right)
         self.dfs_combo = QComboBox(self)
         self.dfs_combo.setFocusPolicy(Qt.NoFocus)
         for key, label, _ in self._dfs_solvers:
@@ -1154,11 +1372,27 @@ class MazeMainWindow(QMainWindow):
 
         ctrl_row1.addStretch(1)
 
-        self.btn_to_start = QPushButton("⏮ 起点", self)
-        self.btn_prev_step = QPushButton("◀ 回退一步", self)
-        self.btn_play_pause = QPushButton("▶ 播放", self)
-        self.btn_next_step = QPushButton("▶ 前进一步", self)
-        self.btn_to_end = QPushButton("⏭ 终点", self)
+        self.btn_to_start = QPushButton("⏮", self)
+        self.btn_to_start.setToolTip("跳到起点 (Home)")
+        self.btn_prev_step = QPushButton("◀", self)
+        self.btn_prev_step.setToolTip("回退一步 (←)")
+        self.btn_play_pause = QPushButton("▶", self)
+        self.btn_play_pause.setToolTip("播放 / 暂停 (Space)")
+        self.btn_next_step = QPushButton("▶|", self)
+        self.btn_next_step.setToolTip("前进一步 (→)")
+        self.btn_to_end = QPushButton("⏭", self)
+        self.btn_to_end.setToolTip("跳到终点 (End)")
+
+        for btn in (
+            self.btn_to_start,
+            self.btn_prev_step,
+            self.btn_next_step,
+            self.btn_to_end,
+        ):
+            btn.setObjectName("iconBtn")
+            btn.setFocusPolicy(Qt.NoFocus)
+        self.btn_play_pause.setObjectName("iconPrimaryBtn")
+        self.btn_play_pause.setFocusPolicy(Qt.NoFocus)
 
         for btn in (
             self.btn_to_start,
@@ -1167,7 +1401,6 @@ class MazeMainWindow(QMainWindow):
             self.btn_next_step,
             self.btn_to_end,
         ):
-            btn.setFocusPolicy(Qt.NoFocus)
             ctrl_row1.addWidget(btn)
 
         self.btn_to_start.clicked.connect(lambda: self._jump_to_step(0))
@@ -1177,21 +1410,24 @@ class MazeMainWindow(QMainWindow):
         self.btn_to_end.clicked.connect(lambda: self._jump_to_step(self._max_step))
 
         ctrl_row1.addSpacing(10)
-        ctrl_row1.addWidget(QLabel("速度:", self))
         self.speed_slider = QSlider(Qt.Horizontal, self)
         self.speed_slider.setRange(1, 120)
         self.speed_slider.setValue(15)
-        self.speed_slider.setFixedWidth(110)
+        self.speed_slider.setFixedWidth(96)
         self.speed_slider.setFocusPolicy(Qt.NoFocus)
         self.speed_slider.valueChanged.connect(self._on_speed_changed)
-        self.speed_label = QLabel("15 步/秒", self)
+        self.speed_label = QLabel("15/s", self)
+        self.speed_label.setObjectName("mutedLabel")
+        self.speed_label.setFixedWidth(38)
         ctrl_row1.addWidget(self.speed_slider)
         ctrl_row1.addWidget(self.speed_label)
         compare_layout.addLayout(ctrl_row1)
 
-        # 控制条第 2 行：全局步数进度条
+        # 极简进度条
         ctrl_row2 = QHBoxLayout()
-        self.global_step_label = QLabel("全局步数: 0 / 0", self)
+        ctrl_row2.setSpacing(10)
+        self.global_step_label = QLabel("0 / 0", self)
+        self.global_step_label.setObjectName("mutedLabel")
         self.step_slider = QSlider(Qt.Horizontal, self)
         self.step_slider.setRange(0, 0)
         self.step_slider.setFocusPolicy(Qt.NoFocus)
@@ -1200,20 +1436,26 @@ class MazeMainWindow(QMainWindow):
         ctrl_row2.addWidget(self.step_slider, stretch=1)
         compare_layout.addLayout(ctrl_row2)
 
-        # 左右等宽双迷宫对比区域
+        # 左右等宽极简卡片
         split_row = QHBoxLayout()
-        split_row.setSpacing(12)
+        split_row.setSpacing(14)
 
-        self.bfs_group = QGroupBox("左侧解法", self)
+        self.bfs_group = QGroupBox("左侧", self)
         bfs_box_layout = QVBoxLayout(self.bfs_group)
+        bfs_box_layout.setContentsMargins(10, 26, 10, 10)
+        bfs_box_layout.setSpacing(6)
         self.bfs_info_label = QLabel(self)
+        self.bfs_info_label.setObjectName("mutedLabel")
         self.bfs_canvas = MazeCanvas(self.bfs_group)
         bfs_box_layout.addWidget(self.bfs_info_label)
         bfs_box_layout.addWidget(self.bfs_canvas, stretch=1)
 
-        self.dfs_group = QGroupBox("右侧解法", self)
+        self.dfs_group = QGroupBox("右侧", self)
         dfs_box_layout = QVBoxLayout(self.dfs_group)
+        dfs_box_layout.setContentsMargins(10, 26, 10, 10)
+        dfs_box_layout.setSpacing(6)
         self.dfs_info_label = QLabel(self)
+        self.dfs_info_label.setObjectName("mutedLabel")
         self.dfs_canvas = MazeCanvas(self.dfs_group)
         dfs_box_layout.addWidget(self.dfs_info_label)
         dfs_box_layout.addWidget(self.dfs_canvas, stretch=1)
@@ -1222,30 +1464,47 @@ class MazeMainWindow(QMainWindow):
         split_row.addWidget(self.dfs_group, stretch=1)
         compare_layout.addLayout(split_row, stretch=1)
 
-        compare_hint = QLabel(
-            "快捷键：→ / ↓ 前进一步  |  ← / ↑ 回退一步  |  空格 播放/暂停  |  Home / End 起点/终点"
-            "    图例：浅蓝=探索  亮蓝链=递归栈  灰紫=死路已回溯  金黄=路径  棕色5=泥地",
-            self,
-        )
-        compare_hint.setStyleSheet("color: #555;")
+        compare_hint = QLabel("→ / ← 单步  ·  Space 播放  ·  Home / End 首尾", self)
+        compare_hint.setObjectName("hintLabel")
+        compare_hint.setAlignment(Qt.AlignCenter)
         compare_layout.addWidget(compare_hint)
 
         self.stack.addWidget(compare_page)
 
-        # 第 2 页：迷宫生成动画（逐堵拆墙过程回放）
+        # 第 2 页：生成动画
         gen_page = QWidget(self)
         gen_layout = QVBoxLayout(gen_page)
+        gen_layout.setContentsMargins(0, 0, 0, 0)
+        gen_layout.setSpacing(10)
 
         gen_ctrl1 = QHBoxLayout()
+        gen_ctrl1.setSpacing(6)
         self.gen_info_label = QLabel(self)
+        self.gen_info_label.setObjectName("mutedLabel")
         gen_ctrl1.addWidget(self.gen_info_label)
         gen_ctrl1.addStretch(1)
 
-        self.btn_gen_to_start = QPushButton("⏮ 起点", self)
-        self.btn_gen_prev_step = QPushButton("◀ 回退一步", self)
-        self.btn_gen_play_pause = QPushButton("▶ 播放", self)
-        self.btn_gen_next_step = QPushButton("▶ 前进一步", self)
-        self.btn_gen_to_end = QPushButton("⏭ 终点", self)
+        self.btn_gen_to_start = QPushButton("⏮", self)
+        self.btn_gen_to_start.setToolTip("跳到起点 (Home)")
+        self.btn_gen_prev_step = QPushButton("◀", self)
+        self.btn_gen_prev_step.setToolTip("回退一步 (←)")
+        self.btn_gen_play_pause = QPushButton("▶", self)
+        self.btn_gen_play_pause.setToolTip("播放 / 暂停 (Space)")
+        self.btn_gen_next_step = QPushButton("▶|", self)
+        self.btn_gen_next_step.setToolTip("前进一步 (→)")
+        self.btn_gen_to_end = QPushButton("⏭", self)
+        self.btn_gen_to_end.setToolTip("跳到终点 (End)")
+
+        for btn in (
+            self.btn_gen_to_start,
+            self.btn_gen_prev_step,
+            self.btn_gen_next_step,
+            self.btn_gen_to_end,
+        ):
+            btn.setObjectName("iconBtn")
+            btn.setFocusPolicy(Qt.NoFocus)
+        self.btn_gen_play_pause.setObjectName("iconPrimaryBtn")
+        self.btn_gen_play_pause.setFocusPolicy(Qt.NoFocus)
 
         for btn in (
             self.btn_gen_to_start,
@@ -1254,7 +1513,6 @@ class MazeMainWindow(QMainWindow):
             self.btn_gen_next_step,
             self.btn_gen_to_end,
         ):
-            btn.setFocusPolicy(Qt.NoFocus)
             gen_ctrl1.addWidget(btn)
 
         self.btn_gen_to_start.clicked.connect(lambda: self._jump_gen_step(0))
@@ -1264,20 +1522,23 @@ class MazeMainWindow(QMainWindow):
         self.btn_gen_to_end.clicked.connect(lambda: self._jump_gen_step(self._gen_max_step))
 
         gen_ctrl1.addSpacing(10)
-        gen_ctrl1.addWidget(QLabel("速度:", self))
         self.gen_speed_slider = QSlider(Qt.Horizontal, self)
         self.gen_speed_slider.setRange(1, 200)
         self.gen_speed_slider.setValue(18)
-        self.gen_speed_slider.setFixedWidth(120)
+        self.gen_speed_slider.setFixedWidth(100)
         self.gen_speed_slider.setFocusPolicy(Qt.NoFocus)
         self.gen_speed_slider.valueChanged.connect(self._on_gen_speed_changed)
-        self.gen_speed_label = QLabel("18 步/秒", self)
+        self.gen_speed_label = QLabel("18/s", self)
+        self.gen_speed_label.setObjectName("mutedLabel")
+        self.gen_speed_label.setFixedWidth(42)
         gen_ctrl1.addWidget(self.gen_speed_slider)
         gen_ctrl1.addWidget(self.gen_speed_label)
         gen_layout.addLayout(gen_ctrl1)
 
         gen_ctrl2 = QHBoxLayout()
-        self.gen_step_label = QLabel("拆墙进度: 0 / 0", self)
+        gen_ctrl2.setSpacing(10)
+        self.gen_step_label = QLabel("0 / 0", self)
+        self.gen_step_label.setObjectName("mutedLabel")
         self.gen_step_slider = QSlider(Qt.Horizontal, self)
         self.gen_step_slider.setRange(0, 0)
         self.gen_step_slider.setFocusPolicy(Qt.NoFocus)
@@ -1286,15 +1547,17 @@ class MazeMainWindow(QMainWindow):
         gen_ctrl2.addWidget(self.gen_step_slider, stretch=1)
         gen_layout.addLayout(gen_ctrl2)
 
-        self.gen_canvas = MazeCanvas(gen_page)
-        gen_layout.addWidget(self.gen_canvas, stretch=1)
+        gen_card = QFrame(gen_page)
+        gen_card.setObjectName("canvasCard")
+        gen_card_layout = QVBoxLayout(gen_card)
+        gen_card_layout.setContentsMargins(8, 8, 8, 8)
+        self.gen_canvas = MazeCanvas(gen_card)
+        gen_card_layout.addWidget(self.gen_canvas, stretch=1)
+        gen_layout.addWidget(gen_card, stretch=1)
 
-        gen_hint = QLabel(
-            "快捷键：→ / ↓ 下一堵墙  |  ← / ↑ 上一堵墙  |  空格 播放/暂停  |  Home / End 起点/终点"
-            "    图例：冷灰=未开凿  薄荷=拆墙  靛蓝=筑墙（递归分割）  棕色5=泥地",
-            self,
-        )
-        gen_hint.setStyleSheet("color: #555;")
+        gen_hint = QLabel("→ / ← 单步  ·  Space 播放  ·  Home / End 首尾", self)
+        gen_hint.setObjectName("hintLabel")
+        gen_hint.setAlignment(Qt.AlignCenter)
         gen_layout.addWidget(gen_hint)
 
         self.stack.addWidget(gen_page)
@@ -1437,7 +1700,7 @@ class MazeMainWindow(QMainWindow):
         self._refresh_compare()
 
     def _on_speed_changed(self, value: int) -> None:
-        self.speed_label.setText(f"{value} 步/秒")
+        self.speed_label.setText(f"{value}/s")
         if self._playing:
             self._timer.start(max(10, int(1000 / value)))
 
@@ -1470,7 +1733,7 @@ class MazeMainWindow(QMainWindow):
                 self._cur_step = 0
                 self._refresh_compare()
             self._playing = True
-            self.btn_play_pause.setText("⏸ 暂停")
+            self.btn_play_pause.setText("⏸")
             interval_ms = max(10, int(1000 / max(1, self.speed_slider.value())))
             self._timer.start(interval_ms)
 
@@ -1493,9 +1756,9 @@ class MazeMainWindow(QMainWindow):
                 self._gen_single_anim = False
                 self._timer.stop()
         if hasattr(self, "btn_play_pause"):
-            self.btn_play_pause.setText("▶ 播放")
+            self.btn_play_pause.setText("▶")
         if hasattr(self, "btn_gen_play_pause"):
-            self.btn_gen_play_pause.setText("▶ 播放")
+            self.btn_gen_play_pause.setText("▶")
 
     def _on_gen_slider_moved(self, value: int) -> None:
         self._stop_playback()
@@ -1504,7 +1767,7 @@ class MazeMainWindow(QMainWindow):
         self._refresh_generation()
 
     def _on_gen_speed_changed(self, value: int) -> None:
-        self.gen_speed_label.setText(f"{value} 步/秒")
+        self.gen_speed_label.setText(f"{value}/s")
 
     def _jump_gen_step(self, step: int) -> None:
         self._stop_playback()
@@ -1549,7 +1812,7 @@ class MazeMainWindow(QMainWindow):
                 self._gen_anim_t = 1.0
                 self._gen_trail_fade = 0.0
             self._gen_playing = True
-            self.btn_gen_play_pause.setText("⏸ 暂停")
+            self.btn_gen_play_pause.setText("⏸")
             self._refresh_generation()
             self._timer.start(16)
 
@@ -1598,13 +1861,12 @@ class MazeMainWindow(QMainWindow):
         gen_label, _ = self._generators[self._gen_key]
         extras = []
         if self._loop_ratio > 0:
-            extras.append(f"拆环：{round(self._loop_ratio * 100)}%")
+            extras.append(f"拆环 {round(self._loop_ratio * 100)}%")
         if self._mud_ratio > 0 or self._maze.has_weighted_terrain():
-            extras.append(f"泥地：{round(self._mud_ratio * 100)}%" if self._mud_ratio > 0 else "带权地形")
-        extra_text = f"  |  {'  |  '.join(extras)}" if extras else ""
-        self.info_label.setText(
-            f"当前迷宫：{self._maze.rows} × {self._maze.cols}  |  生成方式：{gen_label}{extra_text}"
-        )
+            extras.append(f"泥地 {round(self._mud_ratio * 100)}%" if self._mud_ratio > 0 else "带权")
+        extra_text = f" · {' · '.join(extras)}" if extras else ""
+        short_gen = gen_label.split("（")[0]
+        self.info_label.setText(f"{self._maze.rows} × {self._maze.cols} · {short_gen}{extra_text}")
         self._refresh_manual()
         self._refresh_compare()
         self._refresh_generation()
@@ -1613,13 +1875,12 @@ class MazeMainWindow(QMainWindow):
         gen_label, _ = self._generators[self._gen_key]
         snap = self._gen_timeline.snapshot(self._gen_step)
         verb = "筑墙" if self._maze.initial_open else "拆墙"
-        self.gen_step_label.setText(f"{verb}进度: {snap.clamped_step} / {snap.total_steps}")
+        self.gen_step_label.setText(f"{snap.clamped_step} / {snap.total_steps}")
         self.gen_step_slider.blockSignals(True)
         self.gen_step_slider.setValue(snap.clamped_step)
         self.gen_step_slider.blockSignals(False)
-        self.gen_info_label.setText(
-            f"生成方式：{gen_label}  |  状态：{snap.phase}  |  已{verb}：{snap.clamped_step}/{snap.total_steps}"
-        )
+        short_gen = gen_label.split("（")[0]
+        self.gen_info_label.setText(f"{short_gen} · {snap.phase} · {verb} {snap.clamped_step}/{snap.total_steps}")
         self.gen_canvas.set_generation_state(
             self._gen_timeline, self._gen_step, self._gen_anim_t, self._gen_trail_fade
         )
@@ -1627,21 +1888,21 @@ class MazeMainWindow(QMainWindow):
     def _refresh_manual(self) -> None:
         has_mud = self._maze.has_weighted_terrain()
         cost_part = (
-            f"  |  累计代价: {self._walk_state.total_cost}（最优: {self._optimal_cost}）"
+            f" · 代价 {self._walk_state.total_cost}（最优 {self._optimal_cost}）"
             if has_mud
             else ""
         )
         self.manual_status_label.setText(
-            f"当前位置: {self._walk_state.pos}  |  已走步数: {self._walk_state.steps}  |  最短步数: {self._optimal_steps}{cost_part}"
+            f"位置 {self._walk_state.pos} · 步数 {self._walk_state.steps} / 最优 {self._optimal_steps}{cost_part}"
         )
         if self._walk_state.reached_end:
             win_cost = (
-                f"，累计代价 {self._walk_state.total_cost}（最优代价 {self._optimal_cost}）"
+                f"，代价 {self._walk_state.total_cost}（最优 {self._optimal_cost}）"
                 if has_mud
                 else ""
             )
             self.manual_win_banner.setText(
-                f"恭喜到达终点！你用了 {self._walk_state.steps} 步{win_cost}（最少步数 {self._optimal_steps} 步）。"
+                f"已到达终点 · {self._walk_state.steps} 步{win_cost}（最少 {self._optimal_steps} 步）"
             )
             self.manual_win_banner.setVisible(True)
         else:
@@ -1649,30 +1910,30 @@ class MazeMainWindow(QMainWindow):
         self.manual_canvas.set_manual_state(self._maze, self._walk_state)
 
     def _refresh_compare(self) -> None:
-        self.global_step_label.setText(f"全局步数: {self._cur_step} / {self._max_step}")
+        self.global_step_label.setText(f"{self._cur_step} / {self._max_step}")
         self.step_slider.blockSignals(True)
         self.step_slider.setValue(self._cur_step)
         self.step_slider.blockSignals(False)
 
         bfs_idx = max(0, self.bfs_combo.currentIndex())
         dfs_idx = max(0, self.dfs_combo.currentIndex())
-        self.bfs_group.setTitle(f"左侧：{self._bfs_solvers[bfs_idx][1]}")
-        self.dfs_group.setTitle(f"右侧：{self._dfs_solvers[dfs_idx][1]}")
+        self.bfs_group.setTitle(self._bfs_solvers[bfs_idx][1])
+        self.dfs_group.setTitle(self._dfs_solvers[dfs_idx][1])
 
         bfs_snap = self._bfs_timeline.snapshot(self._cur_step)
         dfs_snap = self._dfs_timeline.snapshot(self._cur_step)
 
-        bfs_bt = f"  |  已回溯：{bfs_snap.backtrack_count}" if self._bfs_timeline.use_trace else ""
-        dfs_bt = f"  |  已回溯：{dfs_snap.backtrack_count}" if self._dfs_timeline.use_trace else ""
+        bfs_bt = f" · 回溯 {bfs_snap.backtrack_count}" if self._bfs_timeline.use_trace else ""
+        dfs_bt = f" · 回溯 {dfs_snap.backtrack_count}" if self._dfs_timeline.use_trace else ""
         self.bfs_info_label.setText(
-            f"状态：{bfs_snap.phase}  |  进度：{bfs_snap.clamped_step}/{self._bfs_timeline.total_steps}"
-            f"{bfs_bt}  |  扩展：{self._bfs_result.expanded}  |  路径长：{len(self._bfs_result.path)}"
-            f"  |  代价：{self._bfs_result.cost}"
+            f"{bfs_snap.phase} · {bfs_snap.clamped_step}/{self._bfs_timeline.total_steps}"
+            f"{bfs_bt} · 扩展 {self._bfs_result.expanded} · 路径 {len(self._bfs_result.path)}"
+            f" · 代价 {self._bfs_result.cost}"
         )
         self.dfs_info_label.setText(
-            f"状态：{dfs_snap.phase}  |  进度：{dfs_snap.clamped_step}/{self._dfs_timeline.total_steps}"
-            f"{dfs_bt}  |  扩展：{self._dfs_result.expanded}  |  路径长：{len(self._dfs_result.path)}"
-            f"  |  代价：{self._dfs_result.cost}"
+            f"{dfs_snap.phase} · {dfs_snap.clamped_step}/{self._dfs_timeline.total_steps}"
+            f"{dfs_bt} · 扩展 {self._dfs_result.expanded} · 路径 {len(self._dfs_result.path)}"
+            f" · 代价 {self._dfs_result.cost}"
         )
 
         self.bfs_canvas.set_solver_state(self._maze, self._bfs_result, self._cur_step)
