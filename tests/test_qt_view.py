@@ -422,6 +422,33 @@ def test_generation_timeline_cache_and_empty_and_mud_cost_guard():
         maze.apply_weighted_terrain(0.2, mud_cost=0)
 
 
+def test_mud_fade_in_animation_after_generation_completes():
+    """验证带泥地迷宫拆完最后一堵墙后，所有泥地同时触发 0.0 -> 1.0 平滑渐变动画。"""
+    _get_app()
+    maze = Maze.generate(4, 4, method="kruskal", mud_ratio=0.3)
+    win = qt_view.MazeMainWindow(
+        maze, "kruskal", GENERATORS, BFS_SOLVERS, DFS_SOLVERS, mud_ratio=0.3
+    )
+    try:
+        win.switch_mode(2)
+        win._jump_gen_step(win._gen_max_step - 1)
+        win.gen_step_forward()
+        assert win._gen_step == win._gen_max_step
+        assert win._gen_mud_t == 0.0
+        assert win._timer.isActive()
+
+        for _ in range(60):
+            if not win._timer.isActive():
+                break
+            win._on_timer_tick()
+
+        assert win._gen_mud_t == 1.0
+        assert not win._timer.isActive()
+        assert not win.gen_canvas.grab().isNull()
+    finally:
+        win.close()
+
+
 def test_qt_view_decoupled_from_algorithms():
     src = (Path(__file__).resolve().parent.parent / "maze" / "render" / "qt_view.py").read_text(
         encoding="utf-8"

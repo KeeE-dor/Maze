@@ -300,10 +300,8 @@ DIV_ACTIVE_COLOR = QColor(199, 210, 254)        # 浅靛蓝：递归分割当前
 DIV_TRAIL_COLOR = QColor(224, 231, 255)         # 淡靛蓝：近期筑墙余晖
 DIV_CURSOR_COLOR = QColor(79, 70, 229)          # 靛青色：筑墙生长光线与光晕
 DIV_SPARK_COLOR = QColor(147, 197, 253)         # 天蓝色：筑墙火花点缀
-MUD_COLOR = QColor(196, 168, 130)               # 暖棕泥地底色（高通行代价地形）
-MUD_TINT_COLOR = QColor(168, 124, 72, 72)       # 泥地半透明覆层（避免被探索浅蓝完全遮盖）
-MUD_BORDER_COLOR = QColor(146, 102, 56, 165)
-MUD_TEXT_COLOR = QColor(92, 64, 38)
+MUD_COLOR = QColor(214, 194, 168)               # 柔和暖沙泥地底色（高通行代价地形，无框无字）
+MUD_TINT_COLOR = QColor(180, 146, 102, 70)      # 泥地半透明覆层（避免被探索浅蓝完全遮盖）
 
 
 def _lerp_color(c1: QColor, c2: QColor, w: float) -> QColor:
@@ -653,6 +651,7 @@ class MazeCanvas(QWidget):
         self._step: int = 0
         self._gen_anim_t: float = 1.0
         self._gen_trail_fade: float = 1.0
+        self._gen_mud_t: float = 1.0
         self._gen_active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] | None = None
 
     def set_manual_state(self, maze: Maze, walk_state: ManualWalkState) -> None:
@@ -681,6 +680,7 @@ class MazeCanvas(QWidget):
         anim_t: float = 1.0,
         trail_fade: float = 1.0,
         active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] | None = None,
+        mud_t: float = 1.0,
     ) -> None:
         """切换为“迷宫生成动画”模式，渲染第 step 步的拆墙状态与过渡帧 anim_t (0.0~1.0)。"""
         self._mode = "generation"
@@ -691,6 +691,7 @@ class MazeCanvas(QWidget):
         self._step = step
         self._gen_anim_t = max(0.0, min(1.0, anim_t))
         self._gen_trail_fade = max(0.0, min(1.0, trail_fade))
+        self._gen_mud_t = max(0.0, min(1.0, mud_t))
         self._gen_active_trails = active_trails
         self.update()
 
@@ -724,7 +725,9 @@ class MazeCanvas(QWidget):
                 painter, gen_snap, self._gen_anim_t, self._gen_trail_fade, ox, oy, cell_px, maze_w, maze_h
             )
             if gen_snap.clamped_step == gen_snap.total_steps and gen_snap.total_steps > 0:
-                self._paint_weights_overlay(painter, maze, ox, oy, cell_px, draw_base=True)
+                self._paint_weights_overlay(
+                    painter, maze, ox, oy, cell_px, draw_base=True, opacity=self._gen_mud_t
+                )
                 self._paint_endpoints(painter, maze, ox, oy, cell_px)
             self._paint_walls(painter, maze, ox, oy, cell_px)
             self._paint_carving_fx(painter, gen_snap, self._gen_anim_t, ox, oy, cell_px)
@@ -993,37 +996,24 @@ class MazeCanvas(QWidget):
         cell_px: float,
         *,
         draw_base: bool,
+        opacity: float = 1.0,
     ) -> None:
-        """绘制泥地半透明纹理与代价数字角标，确保探索色块覆盖后仍清晰可见。"""
-        font = painter.font()
-        font.setPointSizeF(max(6.0, min(10.0, cell_px * 0.34)))
-        font.setBold(True)
-        painter.setFont(font)
-        pad = max(1.0, cell_px * 0.12)
+        """极简纯色绘制泥地（无方框无文字），支持 opacity (0.0~1.0) 平滑渐变浮现。"""
+        alpha_ratio = max(0.0, min(1.0, opacity))
+        if alpha_ratio <= 0.0:
+            return
+        ease = 1.0 - (1.0 - alpha_ratio) ** 3
+        fill_color = QColor(MUD_COLOR if draw_base else MUD_TINT_COLOR)
+        fill_color.setAlpha(round(fill_color.alpha() * ease))
 
         for r in range(maze.rows):
             for c in range(maze.cols):
-                w = maze.weights[r][c]
-                if w <= 1:
+                if maze.weights[r][c] <= 1:
                     continue
-                rect = QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px)
-                if draw_base:
-                    painter.fillRect(rect, MUD_COLOR)
-                else:
-                    painter.fillRect(rect, MUD_TINT_COLOR)
-                painter.setPen(QPen(MUD_BORDER_COLOR, max(1.0, cell_px * 0.06)))
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRect(
-                    QRectF(
-                        rect.x() + pad,
-                        rect.y() + pad,
-                        max(2.0, cell_px - 2 * pad),
-                        max(2.0, cell_px - 2 * pad),
-                    )
+                painter.fillRect(
+                    QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
+                    fill_color,
                 )
-                if cell_px >= 16:
-                    painter.setPen(MUD_TEXT_COLOR)
-                    painter.drawText(rect, Qt.AlignCenter, str(w))
 
     def _paint_manual(
         self,
@@ -1354,6 +1344,7 @@ class MazeMainWindow(QMainWindow):
         self._gen_step_acc = 0.0
         self._gen_anim_t = 1.0
         self._gen_trail_fade = 0.0
+        self._gen_mud_t = 1.0
         self._gen_active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] = []
         self._gen_single_anim = False
 
@@ -1925,11 +1916,12 @@ class MazeMainWindow(QMainWindow):
             self._gen_single_anim = False
             self._gen_anim_t = 1.0
             self._gen_trail_fade = 0.0
+            self._gen_mud_t = 1.0
             self._gen_active_trails.clear()
             self._timer.stop()
         else:
-            # 暂停或刚走完最后一步时，保留独立 FX 计时器让碎裂与当前余晖继续平滑渐变完
-            if self._gen_anim_t < 1.0 or self._gen_active_trails:
+            # 暂停或刚走完最后一步时，保留独立 FX 计时器让碎裂、余晖与泥地浮现继续平滑播完
+            if self._gen_anim_t < 1.0 or self._gen_active_trails or self._gen_mud_t < 1.0:
                 self._gen_single_anim = True
                 if not self._timer.isActive():
                     self._timer.start(16)
@@ -1965,6 +1957,8 @@ class MazeMainWindow(QMainWindow):
             self._push_gen_trails(old_step, self._gen_step)
             self._gen_anim_t = 0.0
             self._gen_trail_fade = 1.0
+            if self._gen_step == self._gen_max_step and self._maze.has_weighted_terrain():
+                self._gen_mud_t = 0.0
             self._gen_single_anim = True
             self._refresh_generation()
             self._timer.start(16)
@@ -2005,6 +1999,7 @@ class MazeMainWindow(QMainWindow):
     def _on_timer_tick(self) -> None:
         fx_step = 16.0 / 260.0     # Q 弹碎裂独立生命周期约 260 ms
         trail_step = 16.0 / 650.0  # 每步背景余晖独立衰减约 650 ms，淡出后永不复现
+        mud_step = 16.0 / 520.0    # 拆墙结束后所有泥地同时平滑浮现约 520 ms
         if self._gen_playing:
             self._decay_gen_trails(trail_step)
             speed = max(1, self.gen_speed_slider.value())
@@ -2024,6 +2019,8 @@ class MazeMainWindow(QMainWindow):
                         self._push_gen_trails(old_step, self._gen_step)
                         self._gen_anim_t = 0.0
                         self._gen_trail_fade = 1.0
+                        if self._maze.has_weighted_terrain():
+                            self._gen_mud_t = 0.0
                     self._stop_playback(reset_fx=False)
             elif self._gen_anim_t < 1.0:
                 self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
@@ -2032,7 +2029,9 @@ class MazeMainWindow(QMainWindow):
             self._decay_gen_trails(trail_step)
             if self._gen_anim_t < 1.0:
                 self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
-            if self._gen_anim_t >= 1.0 and not self._gen_active_trails:
+            if self._gen_mud_t < 1.0:
+                self._gen_mud_t = min(1.0, self._gen_mud_t + mud_step)
+            if self._gen_anim_t >= 1.0 and not self._gen_active_trails and self._gen_mud_t >= 1.0:
                 self._gen_single_anim = False
                 self._timer.stop()
             self._refresh_generation()
@@ -2073,6 +2072,7 @@ class MazeMainWindow(QMainWindow):
             self._gen_anim_t,
             self._gen_trail_fade,
             active_trails=list(self._gen_active_trails),
+            mud_t=self._gen_mud_t,
         )
 
     def _refresh_manual(self) -> None:
