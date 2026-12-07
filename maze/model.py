@@ -170,6 +170,8 @@ class Maze:
         rng: random.Random | None = None,
     ) -> int:
         """按比例在非起终点的格子里随机铺设高代价泥地（默认代价 5）。"""
+        if mud_cost < 1:
+            raise ValueError("mud_cost 必须 >= 1")
         if ratio <= 0:
             return 0
         if rng is None:

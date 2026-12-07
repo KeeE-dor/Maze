@@ -577,10 +577,13 @@ class GenerationTimeline:
         self._cached_step = -1
         self._cached_maze: Maze | None = None
         self._cached_cells: set[tuple[int, int]] = set()
+        self._cached_snapshot: GenerationSnapshot | None = None
 
     def snapshot(self, step: int) -> GenerationSnapshot:
-        """返回第 step 步拆墙或筑墙后的迷宫快照，支持顺序递增缓存与回退重建。"""
+        """返回第 step 步拆墙或筑墙后的迷宫快照，支持同帧缓存复用与回退重建。"""
         clamped = max(0, min(step, self.total_steps))
+        if self._cached_snapshot is not None and clamped == self._cached_step:
+            return self._cached_snapshot
         if self._cached_maze is None or clamped < self._cached_step:
             self._cached_maze = Maze(self._rows, self._cols)
             self._cached_maze.start = self.source_maze.start
@@ -614,14 +617,14 @@ class GenerationTimeline:
         last_edge = (last_step[1], last_step[2]) if last_step is not None else None
         recent_steps = tuple(self._steps[max(0, clamped - GEN_TRAIL_LENGTH) : clamped])
         recent_edges = tuple((a, b) for _, a, b in recent_steps)
-        if clamped == 0:
-            phase = "未开始"
-        elif clamped == self.total_steps:
+        if self.total_steps == 0 or clamped == self.total_steps:
             phase = "已完成"
+        elif clamped == 0:
+            phase = "未开始"
         else:
             phase = "生成中"
 
-        return GenerationSnapshot(
+        snap = GenerationSnapshot(
             clamped_step=clamped,
             total_steps=self.total_steps,
             maze=maze_copy,
@@ -632,6 +635,8 @@ class GenerationTimeline:
             last_action=last_action,
             recent_steps=recent_steps,
         )
+        self._cached_snapshot = snap
+        return snap
 
 
 class MazeCanvas(QWidget):
@@ -2189,6 +2194,11 @@ class MazeMainWindow(QMainWindow):
                 return
 
         super().keyPressEvent(event)
+
+    def closeEvent(self, event) -> None:
+        """关闭窗口时显式停止播放定时器并清理特效状态。"""
+        self._stop_playback()
+        super().closeEvent(event)
 
 
 def run_app(

@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, Qt
@@ -403,6 +405,21 @@ def test_generation_fx_continues_after_pause():
         assert len(win._gen_active_trails) == 1
     finally:
         win.close()
+
+
+def test_generation_timeline_cache_and_empty_and_mud_cost_guard():
+    """验证同一步快照缓存复用、空步骤时间线状态以及 mud_cost < 1 参数校验。"""
+    maze = Maze.generate(4, 4, method="kruskal")
+    tl = qt_view.GenerationTimeline(maze)
+    s2_a = tl.snapshot(2)
+    s2_b = tl.snapshot(2)
+    assert s2_a is s2_b
+
+    empty_tl = qt_view.GenerationTimeline(Maze(3, 3))
+    assert empty_tl.snapshot(0).phase == "已完成"
+
+    with pytest.raises(ValueError):
+        maze.apply_weighted_terrain(0.2, mud_cost=0)
 
 
 def test_qt_view_decoupled_from_algorithms():
