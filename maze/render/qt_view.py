@@ -161,8 +161,52 @@ QComboBox:hover, QSpinBox:hover {
     border-color: #D4D4D8;
 }
 QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
     border: none;
-    width: 20px;
+    width: 24px;
+}
+QComboBox::down-arrow {
+    width: 0px;
+    height: 0px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid #71717A;
+}
+QFrame#stepperBox {
+    background-color: #FFFFFF;
+    border: 1px solid #E4E4E7;
+    border-radius: 7px;
+}
+QFrame#stepperBox:hover {
+    border-color: #D4D4D8;
+}
+QSpinBox#stepperInput {
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    min-height: 20px;
+    font-weight: 500;
+}
+QPushButton#stepBtn {
+    background-color: transparent;
+    color: #52525B;
+    border: none;
+    border-radius: 5px;
+    padding: 0px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+    font-size: 14px;
+    font-weight: 500;
+}
+QPushButton#stepBtn:hover {
+    background-color: #F4F4F5;
+    color: #111827;
+}
+QPushButton#stepBtn:pressed {
+    background-color: #E4E4E7;
 }
 QComboBox QAbstractItemView {
     background-color: #FFFFFF;
@@ -1137,11 +1181,40 @@ class StartupDialog(QDialog):
         self.mud_spin.setSuffix("%")
         self.mud_spin.setValue(max(0, min(50, round(initial_mud_ratio * 100))))
 
-        form.addRow("行数", self.rows_spin)
-        form.addRow("列数", self.cols_spin)
+        def _wrap_stepper(spin: QSpinBox) -> QFrame:
+            """去掉原生 Windows 复古上下小按钮，包装成极简 [ −  数值  + ] 步进器。"""
+            spin.setButtonSymbols(QSpinBox.NoButtons)
+            spin.setAlignment(Qt.AlignCenter)
+            spin.setObjectName("stepperInput")
+
+            box = QFrame(self)
+            box.setObjectName("stepperBox")
+            row = QHBoxLayout(box)
+            row.setContentsMargins(3, 2, 3, 2)
+            row.setSpacing(2)
+
+            btn_minus = QPushButton("−", box)
+            btn_minus.setObjectName("stepBtn")
+            btn_minus.setFocusPolicy(Qt.NoFocus)
+            btn_minus.setAutoRepeat(True)
+            btn_minus.clicked.connect(spin.stepDown)
+
+            btn_plus = QPushButton("+", box)
+            btn_plus.setObjectName("stepBtn")
+            btn_plus.setFocusPolicy(Qt.NoFocus)
+            btn_plus.setAutoRepeat(True)
+            btn_plus.clicked.connect(spin.stepUp)
+
+            row.addWidget(btn_minus)
+            row.addWidget(spin, stretch=1)
+            row.addWidget(btn_plus)
+            return box
+
+        form.addRow("行数", _wrap_stepper(self.rows_spin))
+        form.addRow("列数", _wrap_stepper(self.cols_spin))
         form.addRow("算法", self.gen_combo)
-        form.addRow("拆环", self.loop_spin)
-        form.addRow("泥地", self.mud_spin)
+        form.addRow("拆环", _wrap_stepper(self.loop_spin))
+        form.addRow("泥地", _wrap_stepper(self.mud_spin))
         layout.addLayout(form)
 
         buttons = QDialogButtonBox(self)
