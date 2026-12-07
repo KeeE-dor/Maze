@@ -13,8 +13,18 @@ import math
 import sys
 from typing import Callable
 
-from PySide6.QtCore import QLineF, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QKeyEvent, QPainter, QPen, QRadialGradient
+from PySide6.QtCore import QLineF, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QIcon,
+    QKeyEvent,
+    QPainter,
+    QPen,
+    QPixmap,
+    QPolygonF,
+    QRadialGradient,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -305,6 +315,37 @@ def _lerp_color(c1: QColor, c2: QColor, w: float) -> QColor:
         round(c1.blue() + (c2.blue() - c1.blue()) * t),
         round(c1.alpha() + (c2.alpha() - c1.alpha()) * t),
     )
+
+
+def _make_media_icon(kind: str, color: str = "#27272A") -> QIcon:
+    """用 QPainter 绘制统一极简几何矢量图标，彻底避免不同系统把符号渲染成彩色 Emoji。"""
+    size = 32
+    pix = QPixmap(size, size)
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    c = QColor(color)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(c))
+
+    if kind == "play":
+        p.drawPolygon(QPolygonF([QPointF(11.0, 8.0), QPointF(24.0, 16.0), QPointF(11.0, 24.0)]))
+    elif kind == "pause":
+        p.drawRoundedRect(QRectF(9.5, 8.0, 4.5, 16.0), 1.5, 1.5)
+        p.drawRoundedRect(QRectF(18.0, 8.0, 4.5, 16.0), 1.5, 1.5)
+    elif kind == "prev":
+        p.drawPolygon(QPolygonF([QPointF(21.0, 8.5), QPointF(10.0, 16.0), QPointF(21.0, 23.5)]))
+    elif kind == "next":
+        p.drawPolygon(QPolygonF([QPointF(11.0, 8.5), QPointF(22.0, 16.0), QPointF(11.0, 23.5)]))
+    elif kind == "start":
+        p.drawRoundedRect(QRectF(7.5, 8.5, 3.0, 15.0), 1.2, 1.2)
+        p.drawPolygon(QPolygonF([QPointF(23.5, 8.5), QPointF(12.5, 16.0), QPointF(23.5, 23.5)]))
+    elif kind == "end":
+        p.drawPolygon(QPolygonF([QPointF(8.5, 8.5), QPointF(19.5, 16.0), QPointF(8.5, 23.5)]))
+        p.drawRoundedRect(QRectF(21.5, 8.5, 3.0, 15.0), 1.2, 1.2)
+
+    p.end()
+    return QIcon(pix)
 
 
 def _ease_out_back(t: float, overshoot: float = 1.70158) -> float:
@@ -607,6 +648,7 @@ class MazeCanvas(QWidget):
         self._step: int = 0
         self._gen_anim_t: float = 1.0
         self._gen_trail_fade: float = 1.0
+        self._gen_active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] | None = None
 
     def set_manual_state(self, maze: Maze, walk_state: ManualWalkState) -> None:
         """切换为“自己试着走”模式并刷新画面。"""
@@ -633,6 +675,7 @@ class MazeCanvas(QWidget):
         step: int,
         anim_t: float = 1.0,
         trail_fade: float = 1.0,
+        active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] | None = None,
     ) -> None:
         """切换为“迷宫生成动画”模式，渲染第 step 步的拆墙状态与过渡帧 anim_t (0.0~1.0)。"""
         self._mode = "generation"
@@ -643,6 +686,7 @@ class MazeCanvas(QWidget):
         self._step = step
         self._gen_anim_t = max(0.0, min(1.0, anim_t))
         self._gen_trail_fade = max(0.0, min(1.0, trail_fade))
+        self._gen_active_trails = active_trails
         self.update()
 
     def paintEvent(self, event) -> None:
@@ -733,14 +777,24 @@ class MazeCanvas(QWidget):
                     CELL_COLOR,
                 )
 
-        # 绘制最近几步留下的余晖（随时间 trail_fade 从旧到新波浪式褪回干净底色，暂停时也会继续渐变）
-        if trail_fade > 0.0:
+        # 绘制背景余晖：优先使用按步独立计时衰减的 active_trails，已淡出消失的旧格永不重现
+        if self._gen_active_trails is not None:
+            for action, a, b, life in self._gen_active_trails:
+                if life <= 0.0:
+                    continue
+                target_trail = DIV_TRAIL_COLOR if action == "add" else GEN_TRAIL_COLOR
+                trail_color = _lerp_color(CELL_COLOR, target_trail, min(1.0, life) * 0.85)
+                for r, c in (a, b):
+                    painter.fillRect(
+                        QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
+                        trail_color,
+                    )
+        elif trail_fade > 0.0:
             recent_list = snap.recent_steps if snap.recent_steps else tuple(("remove", a, b) for a, b in snap.recent_edges)
             total_recent = len(recent_list)
             if total_recent > 0:
                 age_progress = 1.0 - trail_fade
                 for idx, (action, a, b) in enumerate(recent_list):
-                    # 越早的格子越先褪去，最新的格子最后褪去
                     remain = max(0.0, (idx + 1) / total_recent - age_progress)
                     if remain <= 0.0:
                         continue
@@ -1295,7 +1349,16 @@ class MazeMainWindow(QMainWindow):
         self._gen_step_acc = 0.0
         self._gen_anim_t = 1.0
         self._gen_trail_fade = 0.0
+        self._gen_active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] = []
         self._gen_single_anim = False
+
+        # 统一极简几何矢量媒体图标（深灰 / 纯白）
+        self._ico_start = _make_media_icon("start", "#27272A")
+        self._ico_prev = _make_media_icon("prev", "#27272A")
+        self._ico_next = _make_media_icon("next", "#27272A")
+        self._ico_end = _make_media_icon("end", "#27272A")
+        self._ico_play = _make_media_icon("play", "#FFFFFF")
+        self._ico_pause = _make_media_icon("pause", "#FFFFFF")
 
         # 自动播放定时器（对比模式与生成动画模式共用，按当前页分别推进）
         self._timer = QTimer(self)
@@ -1445,15 +1508,20 @@ class MazeMainWindow(QMainWindow):
 
         ctrl_row1.addStretch(1)
 
-        self.btn_to_start = QPushButton("⏮", self)
+        self.btn_to_start = QPushButton(self)
+        self.btn_to_start.setIcon(self._ico_start)
         self.btn_to_start.setToolTip("跳到起点 (Home)")
-        self.btn_prev_step = QPushButton("◀", self)
+        self.btn_prev_step = QPushButton(self)
+        self.btn_prev_step.setIcon(self._ico_prev)
         self.btn_prev_step.setToolTip("回退一步 (←)")
-        self.btn_play_pause = QPushButton("▶", self)
+        self.btn_play_pause = QPushButton(self)
+        self.btn_play_pause.setIcon(self._ico_play)
         self.btn_play_pause.setToolTip("播放 / 暂停 (Space)")
-        self.btn_next_step = QPushButton("▶|", self)
+        self.btn_next_step = QPushButton(self)
+        self.btn_next_step.setIcon(self._ico_next)
         self.btn_next_step.setToolTip("前进一步 (→)")
-        self.btn_to_end = QPushButton("⏭", self)
+        self.btn_to_end = QPushButton(self)
+        self.btn_to_end.setIcon(self._ico_end)
         self.btn_to_end.setToolTip("跳到终点 (End)")
 
         for btn in (
@@ -1463,8 +1531,10 @@ class MazeMainWindow(QMainWindow):
             self.btn_to_end,
         ):
             btn.setObjectName("iconBtn")
+            btn.setIconSize(QSize(14, 14))
             btn.setFocusPolicy(Qt.NoFocus)
         self.btn_play_pause.setObjectName("iconPrimaryBtn")
+        self.btn_play_pause.setIconSize(QSize(14, 14))
         self.btn_play_pause.setFocusPolicy(Qt.NoFocus)
 
         for btn in (
@@ -1557,15 +1627,20 @@ class MazeMainWindow(QMainWindow):
         gen_ctrl1.addWidget(self.gen_info_label)
         gen_ctrl1.addStretch(1)
 
-        self.btn_gen_to_start = QPushButton("⏮", self)
+        self.btn_gen_to_start = QPushButton(self)
+        self.btn_gen_to_start.setIcon(self._ico_start)
         self.btn_gen_to_start.setToolTip("跳到起点 (Home)")
-        self.btn_gen_prev_step = QPushButton("◀", self)
+        self.btn_gen_prev_step = QPushButton(self)
+        self.btn_gen_prev_step.setIcon(self._ico_prev)
         self.btn_gen_prev_step.setToolTip("回退一步 (←)")
-        self.btn_gen_play_pause = QPushButton("▶", self)
+        self.btn_gen_play_pause = QPushButton(self)
+        self.btn_gen_play_pause.setIcon(self._ico_play)
         self.btn_gen_play_pause.setToolTip("播放 / 暂停 (Space)")
-        self.btn_gen_next_step = QPushButton("▶|", self)
+        self.btn_gen_next_step = QPushButton(self)
+        self.btn_gen_next_step.setIcon(self._ico_next)
         self.btn_gen_next_step.setToolTip("前进一步 (→)")
-        self.btn_gen_to_end = QPushButton("⏭", self)
+        self.btn_gen_to_end = QPushButton(self)
+        self.btn_gen_to_end.setIcon(self._ico_end)
         self.btn_gen_to_end.setToolTip("跳到终点 (End)")
 
         for btn in (
@@ -1575,8 +1650,10 @@ class MazeMainWindow(QMainWindow):
             self.btn_gen_to_end,
         ):
             btn.setObjectName("iconBtn")
+            btn.setIconSize(QSize(14, 14))
             btn.setFocusPolicy(Qt.NoFocus)
         self.btn_gen_play_pause.setObjectName("iconPrimaryBtn")
+        self.btn_gen_play_pause.setIconSize(QSize(14, 14))
         self.btn_gen_play_pause.setFocusPolicy(Qt.NoFocus)
 
         for btn in (
@@ -1806,9 +1883,34 @@ class MazeMainWindow(QMainWindow):
                 self._cur_step = 0
                 self._refresh_compare()
             self._playing = True
-            self.btn_play_pause.setText("⏸")
+            self.btn_play_pause.setIcon(self._ico_pause)
             interval_ms = max(10, int(1000 / max(1, self.speed_slider.value())))
             self._timer.start(interval_ms)
+
+    def _push_gen_trails(self, old_step: int, new_step: int) -> None:
+        """仅把本次新执行的步骤加入独立余晖列表，避免已淡出的旧格在续播时重新亮起。"""
+        steps = self._gen_timeline._steps
+        start = max(0, old_step)
+        end = min(len(steps), new_step)
+        for idx in range(start, end):
+            action, a, b = steps[idx]
+            self._gen_active_trails.append((action, a, b, 1.0))
+
+    def _decay_gen_trails(self, delta: float) -> None:
+        """每帧独立衰减所有活跃余晖；寿命归零即永久移除。"""
+        if not self._gen_active_trails:
+            self._gen_trail_fade = 0.0
+            return
+        alive: list[tuple[str, tuple[int, int], tuple[int, int], float]] = []
+        max_life = 0.0
+        for action, a, b, life in self._gen_active_trails:
+            nl = life - delta
+            if nl > 0.0:
+                alive.append((action, a, b, nl))
+                if nl > max_life:
+                    max_life = nl
+        self._gen_active_trails = alive
+        self._gen_trail_fade = max_life
 
     def _stop_playback(self, *, reset_fx: bool = True) -> None:
         self._playing = False
@@ -1818,10 +1920,11 @@ class MazeMainWindow(QMainWindow):
             self._gen_single_anim = False
             self._gen_anim_t = 1.0
             self._gen_trail_fade = 0.0
+            self._gen_active_trails.clear()
             self._timer.stop()
         else:
-            # 暂停或刚走完最后一步时，保留独立 FX 计时器让碎裂与背景余晖继续平滑渐变完
-            if self._gen_anim_t < 1.0 or self._gen_trail_fade > 0.0:
+            # 暂停或刚走完最后一步时，保留独立 FX 计时器让碎裂与当前余晖继续平滑渐变完
+            if self._gen_anim_t < 1.0 or self._gen_active_trails:
                 self._gen_single_anim = True
                 if not self._timer.isActive():
                     self._timer.start(16)
@@ -1829,9 +1932,9 @@ class MazeMainWindow(QMainWindow):
                 self._gen_single_anim = False
                 self._timer.stop()
         if hasattr(self, "btn_play_pause"):
-            self.btn_play_pause.setText("▶")
+            self.btn_play_pause.setIcon(self._ico_play)
         if hasattr(self, "btn_gen_play_pause"):
-            self.btn_gen_play_pause.setText("▶")
+            self.btn_gen_play_pause.setIcon(self._ico_play)
 
     def _on_gen_slider_moved(self, value: int) -> None:
         self._stop_playback()
@@ -1850,9 +1953,11 @@ class MazeMainWindow(QMainWindow):
 
     def gen_step_forward(self) -> None:
         """生成动画手动前进一堵墙，并播放独立碎裂与背景渐变。"""
-        self._stop_playback()
+        self._stop_playback(reset_fx=False)
         if self._gen_step < self._gen_max_step:
+            old_step = self._gen_step
             self._gen_step += 1
+            self._push_gen_trails(old_step, self._gen_step)
             self._gen_anim_t = 0.0
             self._gen_trail_fade = 1.0
             self._gen_single_anim = True
@@ -1875,51 +1980,54 @@ class MazeMainWindow(QMainWindow):
         else:
             if self._gen_step >= self._gen_max_step:
                 self._gen_step = 0
+                self._gen_active_trails.clear()
             self._gen_single_anim = False
             self._gen_step_acc = 0.0
             if self._gen_step < self._gen_max_step:
+                old_step = self._gen_step
                 self._gen_step += 1
+                self._push_gen_trails(old_step, self._gen_step)
                 self._gen_anim_t = 0.0
                 self._gen_trail_fade = 1.0
             else:
                 self._gen_anim_t = 1.0
                 self._gen_trail_fade = 0.0
             self._gen_playing = True
-            self.btn_gen_play_pause.setText("⏸")
+            self.btn_gen_play_pause.setIcon(self._ico_pause)
             self._refresh_generation()
             self._timer.start(16)
 
     def _on_timer_tick(self) -> None:
         fx_step = 16.0 / 260.0     # Q 弹碎裂独立生命周期约 260 ms
-        trail_step = 16.0 / 650.0  # 背景余晖波浪式退潮约 650 ms，暂停后依然继续渐变
+        trail_step = 16.0 / 650.0  # 每步背景余晖独立衰减约 650 ms，淡出后永不复现
         if self._gen_playing:
+            self._decay_gen_trails(trail_step)
             speed = max(1, self.gen_speed_slider.value())
             self._gen_step_acc += speed / 60.0
             if self._gen_step_acc >= 1.0:
                 advance = int(self._gen_step_acc)
                 self._gen_step_acc -= advance
+                old_step = self._gen_step
                 if self._gen_step + advance < self._gen_max_step:
                     self._gen_step += advance
+                    self._push_gen_trails(old_step, self._gen_step)
                     self._gen_anim_t = 0.0
                     self._gen_trail_fade = 1.0
                 else:
                     if self._gen_step < self._gen_max_step:
                         self._gen_step = self._gen_max_step
+                        self._push_gen_trails(old_step, self._gen_step)
                         self._gen_anim_t = 0.0
                         self._gen_trail_fade = 1.0
                     self._stop_playback(reset_fx=False)
-            else:
-                if self._gen_anim_t < 1.0:
-                    self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
-                if self._gen_trail_fade > 0.0:
-                    self._gen_trail_fade = max(0.0, self._gen_trail_fade - trail_step)
+            elif self._gen_anim_t < 1.0:
+                self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
             self._refresh_generation()
         elif self._gen_single_anim:
+            self._decay_gen_trails(trail_step)
             if self._gen_anim_t < 1.0:
                 self._gen_anim_t = min(1.0, self._gen_anim_t + fx_step)
-            if self._gen_trail_fade > 0.0:
-                self._gen_trail_fade = max(0.0, self._gen_trail_fade - trail_step)
-            if self._gen_anim_t >= 1.0 and self._gen_trail_fade <= 0.0:
+            if self._gen_anim_t >= 1.0 and not self._gen_active_trails:
                 self._gen_single_anim = False
                 self._timer.stop()
             self._refresh_generation()
@@ -1955,7 +2063,11 @@ class MazeMainWindow(QMainWindow):
         short_gen = gen_label.split("（")[0]
         self.gen_info_label.setText(f"{short_gen} · {snap.phase} · {verb} {snap.clamped_step}/{snap.total_steps}")
         self.gen_canvas.set_generation_state(
-            self._gen_timeline, self._gen_step, self._gen_anim_t, self._gen_trail_fade
+            self._gen_timeline,
+            self._gen_step,
+            self._gen_anim_t,
+            self._gen_trail_fade,
+            active_trails=list(self._gen_active_trails),
         )
 
     def _refresh_manual(self) -> None:

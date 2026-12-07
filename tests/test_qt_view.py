@@ -393,8 +393,14 @@ def test_generation_fx_continues_after_pause():
         assert win._gen_step == paused_step  # 暂停期间步数绝不前进
         assert win._gen_anim_t == 1.0
         assert win._gen_trail_fade == 0.0
+        assert win._gen_active_trails == []
         assert not win._gen_single_anim
         assert not win._timer.isActive()
+
+        # 继续播放后，只有新走的那 1 步进入活跃余晖，已淡出的旧步绝不会重新亮起
+        win.toggle_gen_play()
+        assert win._gen_step == paused_step + 1
+        assert len(win._gen_active_trails) == 1
     finally:
         win.close()
 
