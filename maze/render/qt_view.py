@@ -8,9 +8,12 @@
 """
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass
 import math
 import sys
+import time
+import tracemalloc
 from typing import Callable
 
 from PySide6.QtCore import QLineF, QPointF, QRectF, QSize, Qt, QTimer
@@ -26,20 +29,25 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
     QFrame,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QMainWindow,
     QPushButton,
     QSlider,
     QSpinBox,
     QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -269,6 +277,28 @@ QFrame#canvasCard {
     background-color: #FFFFFF;
     border: 1px solid #EAECEF;
     border-radius: 12px;
+}
+QTableWidget {
+    background-color: #FFFFFF;
+    border: 1px solid #EAECEF;
+    border-radius: 10px;
+    gridline-color: #F1F3F5;
+    selection-background-color: #F4F4F5;
+    selection-color: #111827;
+    outline: 0;
+}
+QTableWidget::item {
+    padding: 6px 10px;
+    border: none;
+}
+QHeaderView::section {
+    background-color: #F8F9FB;
+    color: #52525B;
+    border: none;
+    border-bottom: 1px solid #E4E4E7;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 600;
 }
 """
 
@@ -1258,6 +1288,222 @@ class StartupDialog(QDialog):
         )
 
 
+SOLVER_COMPLEXITY: dict[str, tuple[str, str]] = {
+    "bfs_queue": ("O(V)", "O(V)"),
+    "bfs_recursive": ("O(V)", "O(V)"),
+    "dfs_recursive": ("O(V)", "O(V)"),
+    "dfs_iterative": ("O(V)", "O(V)"),
+    "dijkstra": ("O(V log V)", "O(V)"),
+    "astar": ("O(V log V)", "O(V)"),
+}
+
+
+@dataclass(frozen=True)
+class SolverMetric:
+    """单个求解算法在当前迷宫上的实测时间与峰值空间指标。"""
+
+    key: str
+    label: str
+    found: bool
+    time_ms: float
+    peak_kb: float
+    expanded: int
+    path_len: int
+    cost: int
+    time_complexity: str
+    space_complexity: str
+
+
+def benchmark_maze_solvers(
+    maze: Maze,
+    solvers: list[tuple[str, str, Callable[[Maze], SolveResult]]],
+) -> list[SolverMetric]:
+    """对当前迷宫依次实测全部求解器的运行耗时(ms)与峰值堆内存(KB)。
+
+    为避免 tracemalloc 追踪本身拉长耗时，先独立测量纯执行时间，再开启 tracemalloc 测量峰值空间。
+    """
+    metrics: list[SolverMetric] = []
+    was_tracing = tracemalloc.is_tracing()
+    for key, label, solve_fn in solvers:
+        # 1. 纯净测量执行时间（若外部已开启 tracemalloc 则临时关闭）
+        if tracemalloc.is_tracing():
+            tracemalloc.stop()
+        t0 = time.perf_counter()
+        res = solve_fn(maze)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+        # 2. 独立测量本次求解的峰值堆内存分配（单位 KB）
+        tracemalloc.start()
+        tracemalloc.reset_peak()
+        solve_fn(maze)
+        _, peak_bytes = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+
+        tc, sc = SOLVER_COMPLEXITY.get(key, ("—", "—"))
+        metrics.append(
+            SolverMetric(
+                key=key,
+                label=label,
+                found=res.found,
+                time_ms=elapsed_ms,
+                peak_kb=peak_bytes / 1024.0,
+                expanded=res.expanded,
+                path_len=len(res.path),
+                cost=res.cost,
+                time_complexity=tc,
+                space_complexity=sc,
+            )
+        )
+    if was_tracing and not tracemalloc.is_tracing():
+        tracemalloc.start()
+    return metrics
+
+
+class BenchmarkDialog(QDialog):
+    """一键测评弹窗：展示当前迷宫下全部求解算法的实测耗时、峰值空间与搜索指标。"""
+
+    def __init__(
+        self,
+        maze: Maze,
+        solvers: list[tuple[str, str, Callable[[Maze], SolveResult]]],
+        summary_text: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._maze = maze
+        self._solvers = solvers
+        self.metrics: list[SolverMetric] = []
+
+        self.setWindowTitle("算法时间与空间测评")
+        self.resize(780, 400)
+        self.setStyleSheet(MINIMAL_STYLESHEET)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 18)
+        layout.setSpacing(12)
+
+        header = QHBoxLayout()
+        title = QLabel("求解算法时间与空间对比", self)
+        title.setObjectName("dialogTitle")
+        self.summary_label = QLabel(summary_text, self)
+        self.summary_label.setObjectName("mutedLabel")
+        header.addWidget(title)
+        header.addStretch(1)
+        header.addWidget(self.summary_label)
+        layout.addLayout(header)
+
+        self.table = QTableWidget(0, 7, self)
+        self.table.setHorizontalHeaderLabels(
+            ["算法", "实测耗时 (ms)", "峰值空间 (KB)", "扩展节点", "路径长度", "总代价", "理论时间 / 空间"]
+        )
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setShowGrid(False)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(34)
+        h_header = self.table.horizontalHeader()
+        h_header.setSectionResizeMode(0, QHeaderView.Stretch)
+        for col in range(1, 7):
+            h_header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        layout.addWidget(self.table, stretch=1)
+
+        note = QLabel(
+            "说明：耗时使用 perf_counter 纯净测得；峰值空间使用 tracemalloc 独立测得；浅绿高亮为当前迷宫单项最优。",
+            self,
+        )
+        note.setObjectName("hintLabel")
+        layout.addWidget(note)
+
+        footer = QHBoxLayout()
+        self.btn_rerun = QPushButton("重新测一次", self)
+        self.btn_rerun.clicked.connect(self.run_benchmark)
+        self.btn_export = QPushButton("导出 CSV", self)
+        self.btn_export.clicked.connect(self._export_csv)
+        btn_close = QPushButton("关闭", self)
+        btn_close.setObjectName("primaryBtn")
+        btn_close.clicked.connect(self.accept)
+
+        footer.addWidget(self.btn_rerun)
+        footer.addWidget(self.btn_export)
+        footer.addStretch(1)
+        footer.addWidget(btn_close)
+        layout.addLayout(footer)
+
+        self.run_benchmark()
+
+    def run_benchmark(self) -> None:
+        """重新对当前迷宫执行全量求解器耗时与峰值空间测试并刷新表格。"""
+        self.metrics = benchmark_maze_solvers(self._maze, self._solvers)
+        self.table.setRowCount(len(self.metrics))
+        if not self.metrics:
+            return
+
+        best_time = min(m.time_ms for m in self.metrics)
+        best_mem = min(m.peak_kb for m in self.metrics)
+        best_exp = min(m.expanded for m in self.metrics)
+        found_costs = [m.cost for m in self.metrics if m.found]
+        best_cost = min(found_costs) if found_costs else None
+
+        best_bg = QBrush(QColor("#ECFDF5"))
+        best_fg = QBrush(QColor("#065F46"))
+
+        for row, m in enumerate(self.metrics):
+            values = [
+                m.label,
+                f"{m.time_ms:.3f}",
+                f"{m.peak_kb:.2f}",
+                str(m.expanded),
+                str(m.path_len) if m.found else "无解",
+                str(m.cost) if m.found else "—",
+                f"{m.time_complexity} / {m.space_complexity}",
+            ]
+            for col, text in enumerate(values):
+                item = QTableWidgetItem(text)
+                if col in (1, 2, 3, 4, 5):
+                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                elif col == 6:
+                    item.setTextAlignment(Qt.AlignCenter)
+                else:
+                    item.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+
+                is_best = (
+                    (col == 1 and m.time_ms == best_time)
+                    or (col == 2 and m.peak_kb == best_mem)
+                    or (col == 3 and m.expanded == best_exp)
+                    or (col == 5 and best_cost is not None and m.found and m.cost == best_cost)
+                )
+                if is_best:
+                    item.setBackground(best_bg)
+                    item.setForeground(best_fg)
+                self.table.setItem(row, col, item)
+
+    def _export_csv(self) -> None:
+        """将当前迷宫的实测数据导出为 CSV 文件，方便插入实验报告或 PPT。"""
+        default_name = f"maze_{self._maze.rows}x{self._maze.cols}_benchmark.csv"
+        path, _ = QFileDialog.getSaveFileName(self, "导出测评结果", default_name, "CSV 文件 (*.csv)")
+        if not path:
+            return
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f)
+            writer.writerow(
+                ["算法", "实测耗时(ms)", "峰值空间(KB)", "扩展节点", "路径长度", "总代价", "理论时间", "理论空间"]
+            )
+            for m in self.metrics:
+                writer.writerow(
+                    [
+                        m.label,
+                        f"{m.time_ms:.4f}",
+                        f"{m.peak_kb:.2f}",
+                        m.expanded,
+                        m.path_len,
+                        m.cost,
+                        m.time_complexity,
+                        m.space_complexity,
+                    ]
+                )
+
+
 class MazeMainWindow(QMainWindow):
     """迷宫主窗口：支持生成动画、自己试着走、以及双算法同屏对比（BFS/DFS/Dijkstra/A*）。"""
 
@@ -1374,6 +1620,11 @@ class MazeMainWindow(QMainWindow):
         top_bar.addWidget(seg_frame)
         top_bar.addStretch(1)
 
+        self.btn_benchmark = QPushButton("测评", self)
+        self.btn_benchmark.setToolTip("一键测试当前迷宫下所有求解算法的时间与空间占用")
+        self.btn_benchmark.setFocusPolicy(Qt.NoFocus)
+        self.btn_benchmark.clicked.connect(self.open_benchmark_dialog)
+
         self.btn_regen = QPushButton("换一张", self)
         self.btn_regen.setFocusPolicy(Qt.NoFocus)
         self.btn_regen.clicked.connect(self.regenerate_same_config)
@@ -1383,6 +1634,7 @@ class MazeMainWindow(QMainWindow):
         self.btn_reconfig.setFocusPolicy(Qt.NoFocus)
         self.btn_reconfig.clicked.connect(self.reconfigure_maze)
 
+        top_bar.addWidget(self.btn_benchmark)
         top_bar.addWidget(self.btn_regen)
         top_bar.addWidget(self.btn_reconfig)
         root_layout.addLayout(top_bar)
@@ -1722,6 +1974,18 @@ class MazeMainWindow(QMainWindow):
         self._set_new_maze(new_maze, self._gen_key)
         if was_gen:
             self.start_generation_animation()
+
+    def open_benchmark_dialog(self) -> None:
+        """弹出测评窗口，一键展示当前迷宫上全部求解算法的耗时与峰值空间占用。"""
+        self._stop_playback()
+        dlg = BenchmarkDialog(
+            self._maze,
+            self._solvers,
+            self.info_label.text(),
+            parent=self,
+        )
+        dlg.exec()
+        self.setFocus()
 
     def reconfigure_maze(self) -> None:
         """弹出配置对话框，重新选择尺寸、生成方式及拆环/泥地比例。"""

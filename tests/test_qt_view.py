@@ -444,6 +444,33 @@ def test_mud_fade_in_animation_after_generation_completes():
         win.close()
 
 
+def test_benchmark_maze_solvers_and_dialog():
+    """验证一键测评函数与 BenchmarkDialog 能正确测量全部求解算法的耗时与峰值空间。"""
+    _get_app()
+    maze = Maze.generate(8, 8, method="kruskal", loop_ratio=0.15, mud_ratio=0.25)
+    metrics = qt_view.benchmark_maze_solvers(maze, QT_SOLVERS)
+    assert len(metrics) == len(QT_SOLVERS)
+    for m in metrics:
+        assert m.found
+        assert m.time_ms >= 0.0
+        assert m.peak_kb >= 0.0
+        assert m.expanded > 0
+        assert m.path_len > 0
+
+    by_key = {m.key: m for m in metrics}
+    assert by_key["dijkstra"].cost == by_key["astar"].cost <= by_key["bfs_queue"].cost
+
+    dlg = qt_view.BenchmarkDialog(maze, QT_SOLVERS, "8 × 8 · Kruskal")
+    try:
+        assert dlg.table.rowCount() == len(QT_SOLVERS)
+        assert dlg.table.columnCount() == 7
+        dlg.run_benchmark()
+        assert len(dlg.metrics) == len(QT_SOLVERS)
+        assert not dlg.grab().isNull()
+    finally:
+        dlg.close()
+
+
 def test_qt_view_decoupled_from_algorithms():
     src = (Path(__file__).resolve().parent.parent / "maze" / "render" / "qt_view.py").read_text(
         encoding="utf-8"
