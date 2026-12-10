@@ -560,17 +560,14 @@ class GenerationSnapshot:
 
 
 class GenerationTimeline:
-    """将 Maze.gen_steps / carve_history 映射为可随时前进/回退的迷宫生成时间线。"""
+    """将 Maze.gen_steps 映射为可随时前进/回退的迷宫生成时间线。"""
 
     def __init__(self, maze: Maze) -> None:
         self.source_maze = maze
         self._rows = maze.rows
         self._cols = maze.cols
         self._initial_open = maze.initial_open
-        if maze.gen_steps:
-            self._steps = list(maze.gen_steps)
-        else:
-            self._steps = [("remove", a, b) for a, b in maze.carve_history]
+        self._steps = list(maze.gen_steps)
         self.total_steps = len(self._steps)
         self._cached_step = -1
         self._cached_maze: Maze | None = None

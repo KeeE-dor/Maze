@@ -28,7 +28,6 @@ def test_generators_produce_perfect_mazes(method, gen_fn, rows, cols):
         assert len(maze.gen_steps) == (rows - 1) * (cols - 1)
     else:
         assert not maze.initial_open
-        assert len(maze.carve_history) == rows * cols - 1
         assert len(maze.gen_steps) == rows * cols - 1
 
 

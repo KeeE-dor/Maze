@@ -244,12 +244,12 @@ def test_generation_timeline_and_canvas_animation():
     # 第 1 步与第 2 步：记录刚打通的相邻格对
     s1 = tl.snapshot(1)
     assert s1.phase == "生成中"
-    assert s1.last_edge == maze.carve_history[0]
+    assert s1.last_edge == (maze.gen_steps[0][1], maze.gen_steps[0][2])
     assert set(s1.last_edge).issubset(s1.carved_cells)
 
     s2 = tl.snapshot(2)
-    assert s2.last_edge == maze.carve_history[1]
-    assert s2.recent_edges == tuple(maze.carve_history[:2])
+    assert s2.last_edge == (maze.gen_steps[1][1], maze.gen_steps[1][2])
+    assert s2.recent_edges == tuple((a, b) for _, a, b in maze.gen_steps[:2])
 
     # 在离屏画布上渲染拆墙中间过渡帧 (anim_t=0.45)，验证双开门收缩、光晕与火花渲染正常
     canvas = qt_view.MazeCanvas()

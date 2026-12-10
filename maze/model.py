@@ -51,8 +51,6 @@ class Maze:
         self.weights: list[list[int]] = [[1] * cols for _ in range(rows)]
         self.start = (0, 0)                  # 默认起点：左上角
         self.end = (rows - 1, cols - 1)      # 默认终点：右下角
-        # 按拆墙先后顺序记录所有被打通的相邻格对 (a, b)，兼容早期拆墙动画接口
-        self.carve_history: list[tuple[tuple[int, int], tuple[int, int]]] = []
         # 动画起始模式：False=从全墙开始拆墙；True=从空房间开始筑墙（递归分割法）
         self.initial_open: bool = False
         # 统一生成事件流：("remove", a, b) 表示拆墙，("add", a, b) 表示筑墙
@@ -104,7 +102,6 @@ class Maze:
     def remove_wall_between(self, a: tuple[int, int], b: tuple[int, int]) -> None:
         """同步拆除相邻两格 a 与 b 之间的墙并记录到生成事件流。"""
         self._set_wall_between(a, b, False)
-        self.carve_history.append((a, b))
         self.gen_steps.append(("remove", a, b))
 
     def add_wall_between(self, a: tuple[int, int], b: tuple[int, int]) -> None:
