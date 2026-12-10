@@ -1,3 +1,9 @@
+"""Dijkstra 最短路求解器（使用手写 MinHeap）。
+
+适用场景：
+当迷宫中存在“泥地”等高通行代价地形（或含环多路径）时，BFS 只能保证步数最少，
+而 Dijkstra 会按累计代价从小到大扩展节点，严格保证找到总代价最小的路径。
+"""
 from __future__ import annotations
 
 from maze.ds.min_heap import MinHeap
@@ -22,6 +28,7 @@ def solve(
     start: tuple[int, int] | None = None,
     end: tuple[int, int] | None = None,
 ) -> SolveResult:
+    """使用手写 MinHeap 实现 Dijkstra 算法求最小代价路径。时间 O((V + E) log V)，空间 O(V)。"""
     start = maze.start if start is None else start
     end = maze.end if end is None else end
 
@@ -31,13 +38,14 @@ def solve(
     visited_order: list[tuple[int, int]] = []
 
     heap = MinHeap()
-    heap.push((0, start[0], start[1]))
+    heap.push((0, start[0], start[1]))  # 堆元素格式：(累计代价 g, 行, 列)
     expanded = 0
     found = False
 
     while not heap.is_empty():
         d, r, c = heap.pop()
         cur = (r, c)
+        # 惰性删除：同一节点可能因更优路径多次入堆，已确定最短路的直接跳过
         if cur in settled:
             continue
         settled.add(cur)
