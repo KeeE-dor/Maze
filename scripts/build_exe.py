@@ -54,6 +54,10 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    icon_path = ROOT / "assets" / "maze.ico"
+    if not icon_path.exists():
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "make_icon.py")], cwd=str(ROOT), check=True)
+
     mode_flag = "--onedir" if args.onedir else "--onefile"
     cmd = [
         sys.executable,
@@ -65,6 +69,10 @@ def main() -> int:
         mode_flag,
         "--name",
         "Maze",
+        "--icon",
+        str(icon_path),
+        "--add-data",
+        f"{icon_path};assets",
         "--hidden-import",
         "maze.render.qt_view",
     ]

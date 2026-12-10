@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 from dataclasses import dataclass
 import math
+from pathlib import Path
 import sys
 import time
 import tracemalloc
@@ -374,6 +375,18 @@ def _make_media_icon(kind: str, color: str = "#27272A") -> QIcon:
 
     p.end()
     return QIcon(pix)
+
+
+def _load_app_icon() -> QIcon:
+    """加载定制极简迷宫图标，同时兼容源码运行与 PyInstaller 单文件解压目录。"""
+    base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent.parent))
+    for name in ("maze.ico", "maze_icon.png"):
+        candidate = base_dir / "assets" / name
+        if candidate.exists():
+            icon = QIcon(str(candidate))
+            if not icon.isNull():
+                return icon
+    return QIcon()
 
 
 def _ease_out_back(t: float, overshoot: float = 1.70158) -> float:
@@ -1192,6 +1205,7 @@ class StartupDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("新建迷宫")
+        self.setWindowIcon(_load_app_icon())
         self.setMinimumWidth(360)
         self.setStyleSheet(MINIMAL_STYLESHEET)
 
@@ -1520,6 +1534,7 @@ class MazeMainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Maze")
+        self.setWindowIcon(_load_app_icon())
         self.resize(1120, 720)
         self.setStyleSheet(MINIMAL_STYLESHEET)
         # 让主窗口本身能接收键盘焦点，防止方向键被按钮或下拉框吞掉
@@ -2425,6 +2440,9 @@ def run_app(
 ) -> int:
     """启动 Qt 图形界面：先弹出配置框询问尺寸、生成算法与含环/地形比例，再进入主窗口。"""
     app = QApplication.instance() or QApplication(sys.argv)
+    app_icon = _load_app_icon()
+    if not app_icon.isNull():
+        app.setWindowIcon(app_icon)
 
     # 第一步：启动先询问用户要生成几乘几、选哪个生成方式及地形配置
     dialog = StartupDialog(
