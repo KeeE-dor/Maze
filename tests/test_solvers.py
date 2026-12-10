@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from main import carve_demo_maze, demo_path
+from tests.helpers import carve_demo_maze, demo_path
 from maze.generators import kruskal, prim, recursive_backtracker, recursive_division
 from maze.model import Maze
 from maze.solvers import astar, bfs, dfs, dijkstra

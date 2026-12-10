@@ -12,9 +12,10 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 
-from main import BFS_SOLVERS, DFS_SOLVERS, GENERATORS, carve_demo_maze
+from main import GENERATORS, QT_SOLVERS
 from maze.model import E, Maze, S, SolveResult, W
 from maze.render import qt_view
+from tests.helpers import carve_demo_maze
 
 
 def _get_app() -> QApplication:
@@ -113,14 +114,13 @@ def test_startup_dialog_config():
         initial_cols=12,
         initial_gen="prim",
     )
-    assert dlg.get_config() == (10, 12, "prim")
+    assert dlg.get_full_config() == (10, 12, "prim", 0.0, 0.0)
 
     dlg.rows_spin.setValue(20)
     dlg.cols_spin.setValue(25)
     dlg.gen_combo.setCurrentIndex(0)
     dlg.loop_spin.setValue(15)
     dlg.mud_spin.setValue(25)
-    assert dlg.get_config() == (20, 25, "kruskal")
     assert dlg.get_full_config() == (20, 25, "kruskal", 0.15, 0.25)
     dlg.close()
 
@@ -132,8 +132,7 @@ def test_main_window_manual_and_compare_keyboard_stepping():
         maze,
         "kruskal",
         GENERATORS,
-        BFS_SOLVERS,
-        DFS_SOLVERS,
+        QT_SOLVERS,
     )
     try:
         # 1. 手动模式方向键移动
@@ -188,9 +187,7 @@ def test_step_timeline_and_canvas_backtrack_animation():
     maze.remove_wall_between((1, 0), (1, 1))
     maze.remove_wall_between((1, 1), (1, 2))
 
-    # 左右两侧算法列表排序完全一致，且默认仍为左 BFS 队列版、右 DFS 递归版
-    assert [k for k, _, _ in BFS_SOLVERS] == [k for k, _, _ in DFS_SOLVERS]
-    dfs_rec_fn = next(fn for k, _, fn in DFS_SOLVERS if k == "dfs_recursive")
+    dfs_rec_fn = next(fn for k, _, fn in QT_SOLVERS if k == "dfs_recursive")
     res = dfs_rec_fn(maze)
     tl = qt_view.StepTimeline(res)
     assert tl.use_trace
@@ -249,7 +246,7 @@ def test_generation_timeline_and_canvas_animation():
 
     s2 = tl.snapshot(2)
     assert s2.last_edge == (maze.gen_steps[1][1], maze.gen_steps[1][2])
-    assert s2.recent_edges == tuple((a, b) for _, a, b in maze.gen_steps[:2])
+    assert s2.recent_steps == tuple(maze.gen_steps[:2])
 
     # 在离屏画布上渲染拆墙中间过渡帧 (anim_t=0.45)，验证双开门收缩、光晕与火花渲染正常
     canvas = qt_view.MazeCanvas()
@@ -270,7 +267,7 @@ def test_generation_timeline_and_canvas_animation():
     assert s_end.maze.walls == maze.walls
 
     # 测试主窗口生成动画页的方向键前进/回退与离屏绘制
-    win = qt_view.MazeMainWindow(maze, "prim", GENERATORS, BFS_SOLVERS, DFS_SOLVERS)
+    win = qt_view.MazeMainWindow(maze, "prim", GENERATORS, QT_SOLVERS)
     try:
         win.switch_mode(2)
         assert win._gen_step == 0
@@ -323,8 +320,7 @@ def test_division_wall_building_and_weighted_mud_rendering():
         maze,
         "division",
         GENERATORS,
-        BFS_SOLVERS,
-        DFS_SOLVERS,
+        QT_SOLVERS,
         loop_ratio=0.15,
         mud_ratio=0.3,
     )
@@ -372,16 +368,16 @@ def test_generation_fx_continues_after_pause():
     """验证生成动画暂停后步数冻结，但当前碎裂与渐变特效仍独立平滑播完至 1.0。"""
     _get_app()
     maze = Maze.generate(5, 5, method="kruskal")
-    win = qt_view.MazeMainWindow(maze, "kruskal", GENERATORS, BFS_SOLVERS, DFS_SOLVERS)
+    win = qt_view.MazeMainWindow(maze, "kruskal", GENERATORS, QT_SOLVERS)
     try:
         win.switch_mode(2)
         win.toggle_gen_play()
         assert win._gen_playing
         paused_step = win._gen_step
         assert win._gen_anim_t == 0.0
-        assert win._gen_trail_fade == 1.0
+        assert len(win._gen_active_trails) == 1
 
-        # 立即暂停：步进停止，但独立 FX 定时器保持运行直到 anim_t == 1.0 且背景余晖 trail_fade == 0.0
+        # 立即暂停：步进停止，但独立 FX 定时器保持运行直到 anim_t == 1.0 且活跃余晖全部淡出
         win.toggle_gen_play()
         assert not win._gen_playing
         assert win._gen_single_anim
@@ -394,7 +390,6 @@ def test_generation_fx_continues_after_pause():
 
         assert win._gen_step == paused_step  # 暂停期间步数绝不前进
         assert win._gen_anim_t == 1.0
-        assert win._gen_trail_fade == 0.0
         assert win._gen_active_trails == []
         assert not win._gen_single_anim
         assert not win._timer.isActive()
@@ -427,7 +422,7 @@ def test_mud_fade_in_animation_after_generation_completes():
     _get_app()
     maze = Maze.generate(4, 4, method="kruskal", mud_ratio=0.3)
     win = qt_view.MazeMainWindow(
-        maze, "kruskal", GENERATORS, BFS_SOLVERS, DFS_SOLVERS, mud_ratio=0.3
+        maze, "kruskal", GENERATORS, QT_SOLVERS, mud_ratio=0.3
     )
     try:
         win.switch_mode(2)

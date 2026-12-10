@@ -4,8 +4,6 @@
     python main.py                              # 默认启动 Qt 图形界面（含生成动画 + 手动走 + 多算法对比）
     python main.py --console --seed 42          # 终端模式：6 种求解器对比 + 路径高亮
     python main.py --console --gen division --loop-ratio 0.1 --mud-ratio 0.2 --seed 42
-
-注意：OPEN、carve_demo_maze、demo_path 供 tests/test_solvers.py 单元测试使用，请勿删除。
 """
 from __future__ import annotations
 
@@ -21,17 +19,6 @@ from maze.solvers import astar, bfs, dfs, dijkstra
 
 # Python 默认递归深度上限仅 1000，大迷宫下递归版 DFS/BFS 会触发 RecursionError，这里预先放宽
 sys.setrecursionlimit(10**6)
-
-# 硬编码 6×6 蛇形单走廊迷宫的打通边列表（仅供单元测试确定性校验）
-OPEN = [
-    ((0, 0), (0, 1)), ((0, 1), (0, 2)), ((0, 2), (0, 3)), ((0, 3), (0, 4)), ((0, 4), (0, 5)),
-    ((0, 5), (1, 5)), ((1, 5), (2, 5)),
-    ((2, 5), (2, 4)), ((2, 4), (2, 3)), ((2, 3), (2, 2)), ((2, 2), (2, 1)), ((2, 1), (2, 0)),
-    ((2, 0), (3, 0)), ((3, 0), (4, 0)),
-    ((4, 0), (4, 1)), ((4, 1), (4, 2)), ((4, 2), (4, 3)), ((4, 3), (4, 4)), ((4, 4), (4, 5)),
-    ((4, 5), (5, 5)), ((5, 5), (5, 4)), ((5, 4), (5, 3)), ((5, 3), (5, 2)), ((5, 2), (5, 1)),
-    ((5, 1), (5, 0)),
-]
 
 # 支持切换的生成算法注册表：(命令行标识, 界面显示名, 生成函数)
 GENERATORS: list[tuple[str, str, Callable[..., Maze]]] = [
@@ -51,8 +38,8 @@ SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = [
     ("astar", "A*", astar.solve),
 ]
 
-# Qt 同屏对比模式专用：左右两侧使用完全一致的算法列表，默认左 BFS 队列版、右 DFS 递归版
-BFS_SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = [
+# Qt 同屏对比模式专用算法列表（左右两侧共用，默认左 BFS 队列版、右 DFS 递归版）
+QT_SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = [
     ("bfs_queue", "BFS 队列版", bfs.solve_queue),
     ("bfs_recursive", "BFS 按层递归版", bfs.solve_recursive),
     ("dfs_recursive", "DFS 递归版（含回溯动画）", dfs.solve_recursive),
@@ -60,21 +47,6 @@ BFS_SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = [
     ("dijkstra", "Dijkstra（最小堆）", dijkstra.solve),
     ("astar", "A*（曼哈顿启发）", astar.solve),
 ]
-
-DFS_SOLVERS: list[tuple[str, str, Callable[[Maze], SolveResult]]] = list(BFS_SOLVERS)
-
-
-def carve_demo_maze() -> Maze:
-    """按 OPEN 拆墙，构造一条从 (0,0) 到 (5,0) 的蛇形通道（测试用）。"""
-    m = Maze(6, 6)
-    for a, b in OPEN:
-        m.remove_wall_between(a, b)
-    return m
-
-
-def demo_path(maze: Maze) -> list[tuple[int, int]]:
-    """返回蛇形迷宫的唯一完整路径（测试用）。"""
-    return [maze.start] + [b for _, b in OPEN]
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -174,8 +146,7 @@ def main(argv: list[str] | None = None) -> None:
 
     qt_view.run_app(
         GENERATORS,
-        BFS_SOLVERS,
-        DFS_SOLVERS,
+        QT_SOLVERS,
         initial_rows=args.rows,
         initial_cols=args.cols,
         initial_gen=args.gen,

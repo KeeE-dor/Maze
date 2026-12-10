@@ -554,7 +554,6 @@ class GenerationSnapshot:
     last_edge: tuple[tuple[int, int], tuple[int, int]] | None
     carved_cells: frozenset[tuple[int, int]]
     phase: str
-    recent_edges: tuple[tuple[tuple[int, int], tuple[int, int]], ...] = ()
     last_action: str = "remove"
     recent_steps: tuple[tuple[str, tuple[int, int], tuple[int, int]], ...] = ()
 
@@ -611,7 +610,6 @@ class GenerationTimeline:
         last_action = last_step[0] if last_step is not None else ("add" if self._initial_open else "remove")
         last_edge = (last_step[1], last_step[2]) if last_step is not None else None
         recent_steps = tuple(self._steps[max(0, clamped - GEN_TRAIL_LENGTH) : clamped])
-        recent_edges = tuple((a, b) for _, a, b in recent_steps)
         if self.total_steps == 0 or clamped == self.total_steps:
             phase = "已完成"
         elif clamped == 0:
@@ -626,7 +624,6 @@ class GenerationTimeline:
             last_edge=last_edge,
             carved_cells=frozenset(self._cached_cells),
             phase=phase,
-            recent_edges=recent_edges,
             last_action=last_action,
             recent_steps=recent_steps,
         )
@@ -647,9 +644,8 @@ class MazeCanvas(QWidget):
         self._gen_timeline: GenerationTimeline | None = None
         self._step: int = 0
         self._gen_anim_t: float = 1.0
-        self._gen_trail_fade: float = 1.0
         self._gen_mud_t: float = 1.0
-        self._gen_active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] | None = None
+        self._gen_active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] = []
 
     def set_manual_state(self, maze: Maze, walk_state: ManualWalkState) -> None:
         """切换为“自己试着走”模式并刷新画面。"""
@@ -675,7 +671,6 @@ class MazeCanvas(QWidget):
         timeline: GenerationTimeline,
         step: int,
         anim_t: float = 1.0,
-        trail_fade: float = 1.0,
         active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] | None = None,
         mud_t: float = 1.0,
     ) -> None:
@@ -687,9 +682,8 @@ class MazeCanvas(QWidget):
         self._gen_timeline = timeline
         self._step = step
         self._gen_anim_t = max(0.0, min(1.0, anim_t))
-        self._gen_trail_fade = max(0.0, min(1.0, trail_fade))
         self._gen_mud_t = max(0.0, min(1.0, mud_t))
-        self._gen_active_trails = active_trails
+        self._gen_active_trails = list(active_trails) if active_trails is not None else []
         self.update()
 
     def paintEvent(self, event) -> None:
@@ -719,7 +713,7 @@ class MazeCanvas(QWidget):
 
         if gen_snap is not None:
             self._paint_generation(
-                painter, gen_snap, self._gen_anim_t, self._gen_trail_fade, ox, oy, cell_px, maze_w, maze_h
+                painter, gen_snap, self._gen_anim_t, ox, oy, cell_px, maze_w, maze_h
             )
             if gen_snap.clamped_step == gen_snap.total_steps and gen_snap.total_steps > 0:
                 self._paint_weights_overlay(
@@ -764,7 +758,6 @@ class MazeCanvas(QWidget):
         painter: QPainter,
         snap: GenerationSnapshot,
         anim_t: float,
-        trail_fade: float,
         ox: float,
         oy: float,
         cell_px: float,
@@ -782,35 +775,17 @@ class MazeCanvas(QWidget):
                     CELL_COLOR,
                 )
 
-        # 绘制背景余晖：优先使用按步独立计时衰减的 active_trails，已淡出消失的旧格永不重现
-        if self._gen_active_trails is not None:
-            for action, a, b, life in self._gen_active_trails:
-                if life <= 0.0:
-                    continue
-                target_trail = DIV_TRAIL_COLOR if action == "add" else GEN_TRAIL_COLOR
-                trail_color = _lerp_color(CELL_COLOR, target_trail, min(1.0, life) * 0.85)
-                for r, c in (a, b):
-                    painter.fillRect(
-                        QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
-                        trail_color,
-                    )
-        elif trail_fade > 0.0:
-            recent_list = snap.recent_steps if snap.recent_steps else tuple(("remove", a, b) for a, b in snap.recent_edges)
-            total_recent = len(recent_list)
-            if total_recent > 0:
-                age_progress = 1.0 - trail_fade
-                for idx, (action, a, b) in enumerate(recent_list):
-                    remain = max(0.0, (idx + 1) / total_recent - age_progress)
-                    if remain <= 0.0:
-                        continue
-                    w = remain * 0.85
-                    target_trail = DIV_TRAIL_COLOR if action == "add" else GEN_TRAIL_COLOR
-                    trail_color = _lerp_color(CELL_COLOR, target_trail, w)
-                    for r, c in (a, b):
-                        painter.fillRect(
-                            QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
-                            trail_color,
-                        )
+        # 绘制按步独立计时衰减的背景余晖（已淡出消失的旧格永不重现）
+        for action, a, b, life in self._gen_active_trails:
+            if life <= 0.0:
+                continue
+            target_trail = DIV_TRAIL_COLOR if action == "add" else GEN_TRAIL_COLOR
+            trail_color = _lerp_color(CELL_COLOR, target_trail, min(1.0, life) * 0.85)
+            for r, c in (a, b):
+                painter.fillRect(
+                    QRectF(ox + c * cell_px, oy + r * cell_px, cell_px, cell_px),
+                    trail_color,
+                )
 
         # 最新一步在 anim_t 期间叠加果冻 Q 弹弹出 + 未挖石块先微胀再“啵”地碎裂消失
         if anim_t < 1.0 and snap.last_edge is not None:
@@ -1272,14 +1247,6 @@ class StartupDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
-    def get_config(self) -> tuple[int, int, str]:
-        """返回用户选择的 (行数, 列数, 生成算法key)。"""
-        return (
-            self.rows_spin.value(),
-            self.cols_spin.value(),
-            str(self.gen_combo.currentData()),
-        )
-
     def get_full_config(self) -> tuple[int, int, str, float, float]:
         """返回完整配置 (行数, 列数, 生成算法key, 拆环比例, 泥地比例)。"""
         return (
@@ -1299,8 +1266,7 @@ class MazeMainWindow(QMainWindow):
         maze: Maze,
         gen_key: str,
         generators: list[tuple[str, str, Callable[..., Maze]]],
-        bfs_solvers: list[tuple[str, str, Callable[[Maze], SolveResult]]],
-        dfs_solvers: list[tuple[str, str, Callable[[Maze], SolveResult]]],
+        solvers: list[tuple[str, str, Callable[[Maze], SolveResult]]],
         *,
         loop_ratio: float = 0.0,
         mud_ratio: float = 0.0,
@@ -1315,8 +1281,7 @@ class MazeMainWindow(QMainWindow):
 
         self._generators = {k: (lbl, fn) for k, lbl, fn in generators}
         self._generators_list = generators
-        self._bfs_solvers = bfs_solvers
-        self._dfs_solvers = dfs_solvers
+        self._solvers = solvers
         self._loop_ratio = loop_ratio
         self._mud_ratio = mud_ratio
 
@@ -1340,7 +1305,6 @@ class MazeMainWindow(QMainWindow):
         self._gen_playing = False
         self._gen_step_acc = 0.0
         self._gen_anim_t = 1.0
-        self._gen_trail_fade = 0.0
         self._gen_mud_t = 1.0
         self._gen_active_trails: list[tuple[str, tuple[int, int], tuple[int, int], float]] = []
         self._gen_single_anim = False
@@ -1479,7 +1443,7 @@ class MazeMainWindow(QMainWindow):
         ctrl_row1.addWidget(lbl_left)
         self.bfs_combo = QComboBox(self)
         self.bfs_combo.setFocusPolicy(Qt.NoFocus)
-        for key, label, _ in self._bfs_solvers:
+        for key, label, _ in self._solvers:
             self.bfs_combo.addItem(label, userData=key)
         self.bfs_combo.currentIndexChanged.connect(self._on_solver_variant_changed)
         ctrl_row1.addWidget(self.bfs_combo)
@@ -1490,7 +1454,7 @@ class MazeMainWindow(QMainWindow):
         ctrl_row1.addWidget(lbl_right)
         self.dfs_combo = QComboBox(self)
         self.dfs_combo.setFocusPolicy(Qt.NoFocus)
-        for key, label, _ in self._dfs_solvers:
+        for key, label, _ in self._solvers:
             self.dfs_combo.addItem(label, userData=key)
         # 右侧默认选中递归版 DFS（与左侧默认 BFS 形成经典对比），同时保持两侧下拉排序一致
         default_dfs_idx = self.dfs_combo.findData("dfs_recursive")
@@ -1805,8 +1769,8 @@ class MazeMainWindow(QMainWindow):
         """根据当前选择的左右算法重新求解，并计算全局最短步数/最优代价供参考。"""
         bfs_idx = max(0, self.bfs_combo.currentIndex())
         dfs_idx = max(0, self.dfs_combo.currentIndex())
-        _, _, bfs_fn = self._bfs_solvers[bfs_idx]
-        _, _, dfs_fn = self._dfs_solvers[dfs_idx]
+        _, _, bfs_fn = self._solvers[bfs_idx]
+        _, _, dfs_fn = self._solvers[dfs_idx]
 
         self._bfs_result = bfs_fn(self._maze)
         self._dfs_result = dfs_fn(self._maze)
@@ -1815,7 +1779,7 @@ class MazeMainWindow(QMainWindow):
         self._max_step = max(self._bfs_timeline.total_steps, self._dfs_timeline.total_steps)
         self._cur_step = 0
 
-        solver_lookup = {k: fn for k, _, fn in self._bfs_solvers + self._dfs_solvers}
+        solver_lookup = {k: fn for k, _, fn in self._solvers}
         ref_step_res = solver_lookup["bfs_queue"](self._maze) if "bfs_queue" in solver_lookup else self._bfs_result
         if "dijkstra" in solver_lookup:
             ref_cost_res = solver_lookup["dijkstra"](self._maze)
@@ -1892,18 +1856,12 @@ class MazeMainWindow(QMainWindow):
     def _decay_gen_trails(self, delta: float) -> None:
         """每帧独立衰减所有活跃余晖；寿命归零即永久移除。"""
         if not self._gen_active_trails:
-            self._gen_trail_fade = 0.0
             return
-        alive: list[tuple[str, tuple[int, int], tuple[int, int], float]] = []
-        max_life = 0.0
-        for action, a, b, life in self._gen_active_trails:
-            nl = life - delta
-            if nl > 0.0:
-                alive.append((action, a, b, nl))
-                if nl > max_life:
-                    max_life = nl
-        self._gen_active_trails = alive
-        self._gen_trail_fade = max_life
+        self._gen_active_trails = [
+            (action, a, b, life - delta)
+            for action, a, b, life in self._gen_active_trails
+            if life - delta > 0.0
+        ]
 
     def _stop_playback(self, *, reset_fx: bool = True) -> None:
         self._playing = False
@@ -1912,7 +1870,6 @@ class MazeMainWindow(QMainWindow):
         if reset_fx:
             self._gen_single_anim = False
             self._gen_anim_t = 1.0
-            self._gen_trail_fade = 0.0
             self._gen_mud_t = 1.0
             self._gen_active_trails.clear()
             self._timer.stop()
@@ -1953,7 +1910,6 @@ class MazeMainWindow(QMainWindow):
             self._gen_step += 1
             self._push_gen_trails(old_step, self._gen_step)
             self._gen_anim_t = 0.0
-            self._gen_trail_fade = 1.0
             if self._gen_step == self._gen_max_step and self._maze.has_weighted_terrain():
                 self._gen_mud_t = 0.0
             self._gen_single_anim = True
@@ -1984,10 +1940,8 @@ class MazeMainWindow(QMainWindow):
                 self._gen_step += 1
                 self._push_gen_trails(old_step, self._gen_step)
                 self._gen_anim_t = 0.0
-                self._gen_trail_fade = 1.0
             else:
                 self._gen_anim_t = 1.0
-                self._gen_trail_fade = 0.0
             self._gen_playing = True
             self.btn_gen_play_pause.setIcon(self._ico_pause)
             self._refresh_generation()
@@ -2009,13 +1963,11 @@ class MazeMainWindow(QMainWindow):
                     self._gen_step += advance
                     self._push_gen_trails(old_step, self._gen_step)
                     self._gen_anim_t = 0.0
-                    self._gen_trail_fade = 1.0
                 else:
                     if self._gen_step < self._gen_max_step:
                         self._gen_step = self._gen_max_step
                         self._push_gen_trails(old_step, self._gen_step)
                         self._gen_anim_t = 0.0
-                        self._gen_trail_fade = 1.0
                         if self._maze.has_weighted_terrain():
                             self._gen_mud_t = 0.0
                     self._stop_playback(reset_fx=False)
@@ -2067,7 +2019,6 @@ class MazeMainWindow(QMainWindow):
             self._gen_timeline,
             self._gen_step,
             self._gen_anim_t,
-            self._gen_trail_fade,
             active_trails=list(self._gen_active_trails),
             mud_t=self._gen_mud_t,
         )
@@ -2104,8 +2055,8 @@ class MazeMainWindow(QMainWindow):
 
         bfs_idx = max(0, self.bfs_combo.currentIndex())
         dfs_idx = max(0, self.dfs_combo.currentIndex())
-        self.bfs_group.setTitle(self._bfs_solvers[bfs_idx][1])
-        self.dfs_group.setTitle(self._dfs_solvers[dfs_idx][1])
+        self.bfs_group.setTitle(self._solvers[bfs_idx][1])
+        self.dfs_group.setTitle(self._solvers[dfs_idx][1])
 
         bfs_snap = self._bfs_timeline.snapshot(self._cur_step)
         dfs_snap = self._dfs_timeline.snapshot(self._cur_step)
@@ -2200,8 +2151,7 @@ class MazeMainWindow(QMainWindow):
 
 def run_app(
     generators: list[tuple[str, str, Callable[..., Maze]]],
-    bfs_solvers: list[tuple[str, str, Callable[[Maze], SolveResult]]],
-    dfs_solvers: list[tuple[str, str, Callable[[Maze], SolveResult]]],
+    solvers: list[tuple[str, str, Callable[[Maze], SolveResult]]],
     *,
     initial_rows: int = 15,
     initial_cols: int = 15,
@@ -2237,8 +2187,7 @@ def run_app(
         maze,
         gen_key,
         generators,
-        bfs_solvers,
-        dfs_solvers,
+        solvers,
         loop_ratio=loop_ratio,
         mud_ratio=mud_ratio,
     )
