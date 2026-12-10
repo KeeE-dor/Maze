@@ -14,6 +14,7 @@ python main.py                                    # 默认启动 Qt 界面：配
 python main.py --console --gen division --loop-ratio 0.1 --mud-ratio 0.2 --seed 42  # 终端模式：6 求解器对比 + 路径高亮
 python scripts/verify.py                          # 4 种生成器完美迷宫 + 含环图 BFS<=DFS + 带权图 A*=Dijkstra<=BFS 校验
 python scripts/benchmark.py                       # 10/20/50/100 尺寸性能实验，输出 docs/benchmark.csv
+python scripts/build_exe.py                       # 打包免 Python 环境的独立可执行文件 dist/Maze.exe
 python -m pytest                                  # 全量单元测试，无 skip
 ```
 
