@@ -1,25 +1,7 @@
-"""DFS 深度优先求解（B 同学 · 第 3 周）—— 递归版 + 非递归（手写栈）版。
+"""DFS（深度优先搜索）迷宫求解器：提供递归版与基于手写 Stack 的非递归版。
 
-两个版本共同要求：
-    * 返回 SolveResult；visited_order 记录【首次访问】顺序供动画回放；
-    * 找到终点立刻收手（迷宫求解不需要遍历全部）；
-    * 路径 path 用 parent 字典回溯：parent[下一格] = 当前格，
-      到达终点后从终点沿 parent 走回起点再反转。
-
-递归版 solve_recursive 的注意点：
-    * Python 默认递归上限 1000 —— 大迷宫（如 50×50 的长蛇形路径）会 RecursionError；
-      在 main.py 里 sys.setrecursionlimit(10**6) 兜底；
-    * 答辩要能解释：这是递归版固有局限（调用栈深度 = 迷宫深度），不是 bug。
-
-非递归版 solve_iterative 的注意点：
-    * 必须用 maze/ds/stack.py 的手写 Stack（得分点），不许拿 list 凑合；
-    * 【入栈的同时】就标记 visited，否则同一格会被压栈多次导致爆栈/超时；
-    * 弹栈 -> 若是终点则收手 -> 否则把未访问的可达邻居逐个入栈。
-
-expanded 的统一口径（四种求解器必须一致，对比实验用）：
-    一个格子被"处理"一次（迭代版弹栈一次 / 递归版进入 _walk 一次）计 1。
-完美迷宫是树，两点间简单路径唯一，所以两版求得的 path 必然完全一致
-（真正有差异的是 expanded 与 visited_order，报告对比用）。
+核心特点：
+沿着一条路一直往深处走，走不通（死胡同）再退回上一个分叉口换条路；找到终点就立刻停止。
 """
 from __future__ import annotations
 
@@ -27,51 +9,65 @@ from maze.ds.stack import Stack
 from maze.model import Maze, SolveResult
 
 
-def solve_recursive(maze: Maze, start: tuple[int, int] | None = None,
-                    end: tuple[int, int] | None = None) -> SolveResult:
-    """递归 DFS。时间复杂度 O(V+E)=O(cells)，空间 O(cells)（visited + 递归栈）。"""
+def solve_recursive(
+    maze: Maze,
+    start: tuple[int, int] | None = None,
+    end: tuple[int, int] | None = None,
+) -> SolveResult:
+    """递归版 DFS。O(V + E) = O(cells)，空间 O(cells)。"""
     start = maze.start if start is None else start
     end = maze.end if end is None else end
 
     visited: set[tuple[int, int]] = set()
     visited_order: list[tuple[int, int]] = []
-    on_path: list[tuple[int, int]] = []  # 当前递归链；找到终点时它恰好就是解
+    on_path: list[tuple[int, int]] = []  # 记录当前正在探索的递归路径链
+    trace: list[tuple[str, tuple[int, int]]] = []  # 记录探索与回溯事件流，供动画展示回溯过程
     expanded = 0
 
     def _walk(cur: tuple[int, int]) -> bool:
-        """从 cur 出发找 end；True 表示已找到，逐层短路返回。"""
+        """从 cur 出发深度探索；返回 True 表示已经找到终点，层层直接退出。"""
         nonlocal expanded
         visited.add(cur)
         visited_order.append(cur)
+        trace.append(("visit", cur))
         expanded += 1
         on_path.append(cur)
         if cur == end:
             return True
         for nb in maze.neighbors(*cur):
+            # 只要有一个邻居最终能走到终点，就不再试其它方向，直接逐层返回 True
             if nb not in visited and _walk(nb):
-                return True  # 已找到：不再探索其余邻居，层层短路
-        on_path.pop()  # 从 cur 出发找不到终点：回溯（撤销 cur 在路径上）
+                return True
+        # 所有邻居都走不通，说明 cur 在死胡同里，回溯时把它从当前路径移除并记录回溯事件
+        on_path.pop()
+        trace.append(("backtrack", cur))
         return False
 
     found = _walk(start)
+    final_path = list(on_path) if found else []
     return SolveResult(
-        path=list(on_path) if found else [],
+        path=final_path,
         visited_order=visited_order,
         found=found,
         expanded=expanded,
+        trace=trace,
+        cost=maze.path_cost(final_path),
     )
 
 
-def solve_iterative(maze: Maze, start: tuple[int, int] | None = None,
-                    end: tuple[int, int] | None = None) -> SolveResult:
-    """非递归 DFS（手写 Stack）。时间复杂度 O(V+E)=O(cells)，空间 O(cells)。"""
+def solve_iterative(
+    maze: Maze,
+    start: tuple[int, int] | None = None,
+    end: tuple[int, int] | None = None,
+) -> SolveResult:
+    """非递归版 DFS（使用手写栈 Stack 模拟系统调用栈）。O(V + E) = O(cells)，空间 O(cells)。"""
     start = maze.start if start is None else start
     end = maze.end if end is None else end
 
     visited: set[tuple[int, int]] = {start}
     visited_order: list[tuple[int, int]] = [start]
     parent: dict[tuple[int, int], tuple[int, int] | None] = {start: None}
-    stack = Stack()  # 得分点：手写栈
+    stack = Stack()
     stack.push(start)
     expanded = 0
     found = False
@@ -81,15 +77,16 @@ def solve_iterative(maze: Maze, start: tuple[int, int] | None = None,
         expanded += 1
         if cur == end:
             found = True
-            break  # 找到终点立刻收手
+            break
         for nb in maze.neighbors(*cur):
             if nb not in visited:
-                # 必须在入栈时就标 visited：弹栈才标会让同一格被反复压栈
+                # 必须在入栈时就标记 visited，否则同一格子会被多个分支反复压栈
                 visited.add(nb)
                 visited_order.append(nb)
                 parent[nb] = cur
                 stack.push(nb)
 
+    # 找到终点后，沿 parent 字典从终点倒推回起点，再反转为正向路径
     path: list[tuple[int, int]] = []
     if found:
         node: tuple[int, int] | None = end
@@ -102,4 +99,5 @@ def solve_iterative(maze: Maze, start: tuple[int, int] | None = None,
         visited_order=visited_order,
         found=found,
         expanded=expanded,
+        cost=maze.path_cost(path),
     )

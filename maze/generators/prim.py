@@ -1,47 +1,49 @@
-"""Prim 迷宫生成（A 同学 · 第 4 周）。
+"""Prim 迷宫生成算法。
 
-核心思想：像藤蔓生长——从一颗"种子"格子出发，把【frontier 边】
-（已访问格与未访问格之间的墙，赋随机权重）放入手写 MinHeap，循环弹最小边：
-    * 对面格尚未访问 -> 拆墙、标记访问、把新格通往其它未访问邻居的墙入堆；
-    * 对面已访问     -> 丢弃（拆了会成环）；
-    直到所有格子都被访问。只需要一个 visited 集合，不需要并查集。
-
-与 Kruskal 的对比（直接写进报告第三章）：
-    * Kruskal 全局选边、依赖并查集；Prim 局部生长、只需 visited + 堆；
-    * 两者都用手写最小堆，堆的用法不同（Kruskal 一次建堆、Prim 边生长边 push）；
-    * 生成的迷宫"手感"不同（Prim 倾向短死胡同多、走廊细；Kruskal 更均匀）——
-      第 5 周实验里可以用死胡同数量/路径长度分布做个小对比，很出彩。
+核心思想（像植物从种子发芽一样局部向外生长）：
+1. 从起点 (0, 0) 出发，把它标记为“已访问”，并把它四周的内部墙（frontier 边界墙）赋予随机权重放进最小堆；
+2. 每次从堆顶弹出权重最小的墙：
+   - 如果墙对面的格子还没被访问：拆掉这堵墙，把新格子标记为已访问，再把新格子通往其它未访问邻居的墙放进堆里；
+   - 如果墙对面的格子已经被访问过了：直接丢弃（拆了会成环）；
+3. 重复直到所有格子都被访问过为止。相比 Kruskal，Prim 只需要一个 visited 集合，不需要并查集。
 """
 from __future__ import annotations
 
 import random
 
 from maze.ds.min_heap import MinHeap
-from maze.model import Maze,DELTA
+from maze.model import DELTA, Maze
 
 
 def generate(rows: int, cols: int, rng: random.Random | None = None) -> Maze:
+    """使用 Prim 算法生成 rows×cols 完美迷宫。O(E log E) = O(cells log cells)，空间 O(cells)。"""
     if rng is None:
         rng = random.Random()
     maze = Maze(rows, cols)
     heap = MinHeap()
     visited: set[tuple[int, int]] = set()
-    start_cell = (0,0)
+
+    # 从 (0, 0) 作为种子开始生长
+    start_cell = (0, 0)
     visited.add(start_cell)
 
-    def add_wall(r:int,c:int) -> None:
-        for dr,dc in DELTA.values():
-            nr , nc = r + dr, c + dc
-            if maze.in_bounds(nr,nc) and (nr,nc) not in visited:
-                heap.push((rng.random(),r,c,nr,nc))
+    def add_wall(r: int, c: int) -> None:
+        """把 (r, c) 通往所有未访问邻居的墙，加上随机权重放进最小堆。"""
+        for dr, dc in DELTA.values():
+            nr, nc = r + dr, c + dc
+            if maze.in_bounds(nr, nc) and (nr, nc) not in visited:
+                heap.push((rng.random(), r, c, nr, nc))
+
     add_wall(*start_cell)
 
-    total = rows*cols
+    total = rows * cols
+    # 只要还有格子没被纳入迷宫，就继续从堆里挑权重最小的边界墙打通
     while len(visited) < total and not heap.is_empty():
-        _,r,c,nr,nc = heap.pop()
-        if (nr,nc) not in visited:
-            maze.remove_wall_between((r,c),(nr,nc))
-            visited.add((nr,nc))
-            add_wall(nr,nc)
+        _, r, c, nr, nc = heap.pop()
+        # 同一格可能先后被多个邻居推入堆中，弹出时必须再次检查是否已访问
+        if (nr, nc) not in visited:
+            maze.remove_wall_between((r, c), (nr, nc))
+            visited.add((nr, nc))
+            add_wall(nr, nc)
 
     return maze
