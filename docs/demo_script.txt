@@ -1,0 +1,45 @@
+迷宫系统现场演示顺序与极简英文讲稿（约 1 分钟）
+==================================================
+
+Step 1：启动与配置（约 10 秒）
+[操作]
+  双击 Maze.exe，设置 15 × 15、Kruskal、拆环 15%、泥地 25%，点击「生成」。
+  （生成完成后直接进入下一步，不必特意停留讲解动画细节。）
+
+[英文]
+  "Now let me show a quick live demo. First, we configure a 15-by-15 maze with loops and high-cost mud tiles."
+[中文参考]
+  现在做一个简短的现场演示。首先我们配置一个 15×15、带环且包含高代价泥地的迷宫。
+
+
+Step 2：人工探索（约 10 秒）
+[操作]
+  点击顶栏「探索」，用方向键走 3~4 步（可演示撞墙拦截），指出上方实时步数与最优解对比。
+
+[英文]
+  "In Explore mode, you can walk with arrow keys, and the app tracks your steps against the optimal solution."
+[中文参考]
+  在探索模式下可以用方向键手动走，界面会实时对比当前步数和最优解。
+
+
+Step 3：双算法同屏对比（约 25 秒，核心）
+[操作]
+  点击顶栏「对比」，左侧选「BFS 队列版」、右侧选「A*（曼哈顿启发）」。
+  用方向键 → / ← 演示单步前进与回退，随后点击播放或跳到终点，指出：
+  - BFS 步数最少，但直接穿过了泥地，总代价更高；
+  - A* 绕开了泥地，总代价最低且扩展节点更少。
+
+[英文]
+  "In Compare mode, we run BFS and A-star side by side with frame-by-frame control. As you can see, BFS goes straight through the mud, while A-star detours for the lowest total cost."
+[中文参考]
+  在对比模式下，我们并排运行 BFS 和 A*，支持逐帧控制。可以看到 BFS 直接穿过了泥地，而 A* 绕开了泥地拿到最低总代价。
+
+
+Step 4：一键测评收尾（约 15 秒）
+[操作]
+  点击顶栏「测评」，展示当前迷宫下全部 6 种求解算法的实测耗时（ms）、峰值空间（KB）、扩展节点数与绿底最优高亮，顺带提及支持导出 CSV。
+
+[英文]
+  "Finally, one click on Benchmark measures the real runtime and peak memory of all six solvers on this maze. That's all for the demo, thank you!"
+[中文参考]
+  最后，一键测评就能实时测出全部六种求解器在这张迷宫上的真实耗时和峰值内存。演示结束，谢谢大家！
