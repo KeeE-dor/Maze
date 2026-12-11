@@ -1,45 +1,57 @@
-迷宫系统现场演示顺序与极简英文讲稿（约 1 分钟）
-==================================================
+迷宫系统现场演示逐帧稿（操作一步 → 讲一句，约 1 分钟）
+============================================================
 
-Step 1：启动与配置（约 10 秒）
-[操作]
-  双击 Maze.exe，设置 15 × 15、Kruskal、拆环 15%、泥地 25%，点击「生成」。
-  （生成完成后直接进入下一步，不必特意停留讲解动画细节。）
+【一、启动与配置】
 
-[英文]
-  "Now let me show a quick live demo. First, we configure a 15-by-15 maze with loops and high-cost mud tiles."
-[中文参考]
-  现在做一个简短的现场演示。首先我们配置一个 15×15、带环且包含高代价泥地的迷宫。
+第 1 步：双击打开桌面的 Maze.exe，弹出「新建迷宫」配置窗口。
+  EN: "Next, let's see a live demo of our maze system."
+  中: 接下来我们来看一下迷宫系统的现场演示。
 
+第 2 步：把行数、列数设为 15 × 15，算法保持 Kruskal，拆环调到 15%，泥地调到 25%。
+  EN: "First, we create a 15-by-15 maze with loops and high-cost mud tiles."
+  中: 首先我们生成一个 15×15、带环且包含高代价泥地的迷宫。
 
-Step 2：人工探索（约 10 秒）
-[操作]
-  点击顶栏「探索」，用方向键走 3~4 步（可演示撞墙拦截），指出上方实时步数与最优解对比。
-
-[英文]
-  "In Explore mode, you can walk with arrow keys, and the app tracks your steps against the optimal solution."
-[中文参考]
-  在探索模式下可以用方向键手动走，界面会实时对比当前步数和最优解。
+第 3 步：点击「生成」按钮（等迷宫生成完毕即可，直接切下一步）。
+  EN: "The maze is now ready."
+  中: 迷宫已经生成好了。
 
 
-Step 3：双算法同屏对比（约 25 秒，核心）
-[操作]
-  点击顶栏「对比」，左侧选「BFS 队列版」、右侧选「A*（曼哈顿启发）」。
-  用方向键 → / ← 演示单步前进与回退，随后点击播放或跳到终点，指出：
-  - BFS 步数最少，但直接穿过了泥地，总代价更高；
-  - A* 绕开了泥地，总代价最低且扩展节点更少。
+【二、人工探索（探索模式）】
 
-[英文]
-  "In Compare mode, we run BFS and A-star side by side with frame-by-frame control. As you can see, BFS goes straight through the mud, while A-star detours for the lowest total cost."
-[中文参考]
-  在对比模式下，我们并排运行 BFS 和 A*，支持逐帧控制。可以看到 BFS 直接穿过了泥地，而 A* 绕开了泥地拿到最低总代价。
+第 4 步：点击顶部胶囊栏的「探索」。
+  EN: "Let's switch to Explore mode."
+  中: 我们先切换到探索模式。
+
+第 5 步：按键盘方向键走 3~4 步，并故意往墙上撞一下，指着顶部状态栏。
+  EN: "We can move with arrow keys; walls block invalid moves, and it tracks our steps against the optimal path."
+  中: 可以用方向键移动，撞墙会自动拦截，上方会实时对比当前步数和最优解。
 
 
-Step 4：一键测评收尾（约 15 秒）
-[操作]
-  点击顶栏「测评」，展示当前迷宫下全部 6 种求解算法的实测耗时（ms）、峰值空间（KB）、扩展节点数与绿底最优高亮，顺带提及支持导出 CSV。
+【三、双算法同屏对比（对比模式，核心）】
 
-[英文]
-  "Finally, one click on Benchmark measures the real runtime and peak memory of all six solvers on this maze. That's all for the demo, thank you!"
-[中文参考]
-  最后，一键测评就能实时测出全部六种求解器在这张迷宫上的真实耗时和峰值内存。演示结束，谢谢大家！
+第 6 步：点击顶部胶囊栏的「对比」。
+  EN: "Now let's enter Compare mode."
+  中: 现在进入对比模式。
+
+第 7 步：点开右侧下拉框，把右侧算法从「DFS 递归版」切换成「A*（曼哈顿启发）」（左侧保持「BFS 队列版」）。
+  EN: "We put BFS on the left and A-star on the right."
+  中: 我们在左边放 BFS，右边放 A*。
+
+第 8 步：按两下键盘 →（前进一步），再按一下 ←（回退一步）。
+  EN: "With arrow keys, we can step forward or backward through every single search step."
+  中: 用方向键可以逐帧前进或回退，观察算法的每一步搜索过程。
+
+第 9 步：点击工具栏的 ⏭（跳到终点）或 ▶（播放到结束），指着左右两张迷宫路径和顶部数字对比。
+  EN: "At the end, BFS takes fewer steps straight through the mud, while A-star detours to get a lower total cost and fewer expanded nodes."
+  中: 到终点后可以看到，BFS 步数更少但直接穿过了泥地；而 A* 绕开了泥地，拿到更低的总代价和更少的扩展节点。
+
+
+【四、一键测评（收尾）】
+
+第 10 步：点击右上角的「测评」按钮，弹出全部 6 种算法对比表。
+  EN: "Finally, let's click Benchmark."
+  中: 最后我们点击一下测评。
+
+第 11 步：用鼠标指一下表里的「实测耗时 (ms)」「峰值空间 (KB)」和浅绿色高亮的最优项，再点一下「关闭」。
+  EN: "With one click, it measures the real runtime and peak memory of all six solvers on this maze, and supports CSV export. Thank you!"
+  中: 一键就能测出全部六种求解器在这张迷宫上的真实耗时和峰值内存，还支持导出 CSV。谢谢大家！
